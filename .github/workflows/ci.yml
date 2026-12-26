@@ -35,4 +35,5 @@ jobs:
         with:
           name: jobfill-chrome-zip
           path: .output/jobfill-*-chrome.zip
+          include-hidden-files: true
           if-no-files-found: error
