@@ -15,8 +15,24 @@ const SKIPPED_INPUT_TYPES = new Set([
   'color', 'range', 'time', 'week',
 ]);
 
-const SENSITIVE_PATTERN =
-  /\b(otp|one[-\s]+time[-\s]+(?:password|code)|verification\s+code|aadha?ar|pan\s+(?:number|card)|password|social\s+security|ssn|social\s+insurance|sin\s+number|credit\s+card|card\s+number|debit\s+card|cvv|cvc|security\s+code|bank\s+account|routing\s+number|iban|swift\s+code|passport|driver'?s?\s+licen[cs]e|national\s+id|tax\s+id|date\s+of\s+birth|dob|birth\s+date|gender|race|ethnicity|hispanic|latino|veteran|disability|disabled|sexual\s+orientation|lgbtq|pronouns|marital\s+status|religion|political\s+affiliation|background\s+check|fingerprint)\b/i;
+// Evaluate evidence belonging to this control. Nearby headings often describe
+// the entire application and can include an equal-opportunity disclaimer.
+const PROTECTED = /\b(otp|otpcode|one time (password|code)|verification code|passcode|password|current password|new password|api key|access token|captcha|aadha?ar|pan (number|card)|social security|ssn|social insurance|sin number|credit card|card number|debit card|cvv|cvc|cc (number|csc|exp)|security code|bank account|routing number|iban|swift code|passport|driver(?: s|s)? licen[cs]e|national id|tax id|fingerprint)\b/i;
+const PERSONAL = /\b(date of birth|dob|birth date|bday|gender|race|ethnicity|hispanic|latino|veteran|disability|disabled|sexual orientation|lgbtq|pronouns|marital status|religion|political affiliation|background check)\b/i;
+
+function classify(field: ScannedField, allowPersonal: boolean) {
+  if (field.manualReason || field.kind === 'custom' || field.kind === 'file') return;
+  const hints = [field.label, field.name, field.idAttr, field.autocomplete, field.placeholder]
+    .map(normalizeText);
+  const protectedField = hints.some(hint => PROTECTED.test(hint));
+  field.personal = hints.some(hint => PERSONAL.test(hint));
+  field.sensitive = protectedField || (field.personal && !allowPersonal);
+  if (!field.sensitive) return;
+  field.manualReason = protectedField ? 'Enter this code, credential, ID or payment detail manually'
+    : 'Enable Personal questions in Settings to remember this answer';
+  field.currentValue = '';
+  field.options = [];
+}
 
 const HEADING_SELECTOR =
   'h1,h2,h3,h4,h5,h6,legend,[role="heading"],[class*="heading" i],[class*="section-title" i],[class*="sectionTitle" i],[class*="title" i]';
@@ -210,9 +226,6 @@ function safeAutocomplete(el: Element): string {
   return (el.getAttribute('autocomplete') ?? '').trim().toLowerCase().slice(0, 80);
 }
 
-function isSensitiveText(...parts: string[]): boolean {
-  return SENSITIVE_PATTERN.test(parts.filter(Boolean).join(' '));
-}
 
 function makeBaseField(partial: Partial<ScannedField> & { id: string; kind: ScanKind }): ScannedField {
   return {
@@ -320,8 +333,6 @@ function fieldFromSelect(el: HTMLSelectElement, id: string, doc: Document): Scan
       inputType: 'select-multiple',
     };
   }
-  base.sensitive = isSensitiveText(base.label, base.context, base.name, base.idAttr, base.autocomplete);
-  if (base.sensitive) base.manualReason = 'Left blank for your privacy';
   return base;
 }
 
@@ -412,8 +423,6 @@ function scanNativeFields(doc: Document): { fields: ScannedField[]; elements: Ma
           options: [{ text: label, value: input.value ?? 'on', checked: input.checked }],
           currentValue: input.checked ? input.value || 'on' : '',
         });
-        base.sensitive = isSensitiveText(base.label, base.context, base.name, base.idAttr);
-        if (base.sensitive) base.manualReason = 'Left blank for your privacy';
         fields.push(base);
         elements.set(id, input);
         continue;
@@ -436,8 +445,6 @@ function scanNativeFields(doc: Document): { fields: ScannedField[]; elements: Ma
         required: input.required || input.getAttribute('aria-required') === 'true',
         currentValue: input.value ?? '',
       });
-      base.sensitive = isSensitiveText(base.label, base.context, base.name, base.idAttr, base.autocomplete);
-      if (base.sensitive) base.manualReason = 'Left blank for your privacy';
       fields.push(base);
       elements.set(id, input);
       continue;
@@ -463,8 +470,6 @@ function scanNativeFields(doc: Document): { fields: ScannedField[]; elements: Ma
         required: textarea.required || textarea.getAttribute('aria-required') === 'true',
         currentValue: textarea.value ?? '',
       });
-      base.sensitive = isSensitiveText(base.label, base.context, base.name, base.idAttr);
-      if (base.sensitive) base.manualReason = 'Left blank for your privacy';
       fields.push(base);
       elements.set(id, textarea);
       continue;
@@ -508,8 +513,6 @@ function scanNativeFields(doc: Document): { fields: ScannedField[]; elements: Ma
       options,
       currentValue: checkedRadio ? radioOptionText(checkedRadio, doc) : '',
     });
-    base.sensitive = isSensitiveText(base.label, base.context, base.name, base.idAttr);
-    if (base.sensitive) base.manualReason = 'Left blank for your privacy';
     fields.push(base);
     elements.set(id, radios);
   }
@@ -552,7 +555,6 @@ function scanCustomControls(doc: Document): { fields: ScannedField[]; elements: 
       required: el.getAttribute('aria-required') === 'true',
       manualReason: isCombobox ? 'Custom dropdown — choose manually' : 'Rich text editor — fill manually',
     });
-    field.sensitive = isSensitiveText(field.label, field.context, field.name, field.idAttr);
     fields.push(field);
     elements.set(id, el);
   }
@@ -561,11 +563,12 @@ function scanCustomControls(doc: Document): { fields: ScannedField[]; elements: 
 }
 
 /** Scans a document and returns field descriptors plus a map back to the live elements. */
-export function scanDocument(doc: Document = document): ScanState {
+export function scanDocument(doc: Document = document, allowPersonal = false): ScanState {
   const native = scanNativeFields(doc);
   const custom = scanCustomControls(doc);
   const fields = [...native.fields, ...custom.fields];
   const elements = new Map<string, FieldElement>([...native.elements, ...custom.elements]);
+  fields.forEach(field => classify(field, allowPersonal));
   const fieldById = new Map(fields.map((field) => [field.id, field]));
 
   // Radio groups are discovered while walking inputs and appended afterwards;

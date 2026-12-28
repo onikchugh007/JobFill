@@ -1,4 +1,4 @@
-import { canRemember, questionKey } from './memory';
+import { canRemember, categoryEnabled, questionKey } from './memory';
 import { AUTOCOMPLETE_ALIASES, FIELD_DEFS, FIELD_BY_KEY, OPTION_HINTS, type FieldDef } from './catalog';
 import { getTargetValue, resolveFieldValue } from './profile';
 import { normalizeText } from './text';
@@ -234,6 +234,18 @@ export function matchFields(
     // Never autofill sensitive fields, file uploads or custom widgets.
     if (field.sensitive || field.manualReason || field.kind === 'file' || field.kind === 'custom') continue;
 
+    if (!categoryEnabled(field,settings)) continue;
+    if (field.personal) {
+      // Never guess a personal answer from generic keywords, options or profile fields.
+      const saved = settings.allowPersonal && settings.fillCustomAnswers &&
+        profile.customAnswers.find(a => a.exact && a.answer.trim() && questionKey(field.label) &&
+          questionKey(a.question) === questionKey(field.label));
+      if (saved && hostRules[ruleKeyForField(field)]?.type !== 'skip') {
+        matches.push({ fieldId:field.id, target:{type:'custom',id:saved.id}, source:'custom',
+          confidence:'high', score:300, selectedByDefault:true });
+      }
+      continue;
+    }
     const ruleKey = ruleKeyForField(field);
     const rule = hostRules[ruleKey];
     if (rule && (rule.type !== 'custom' || settings.fillCustomAnswers)) {

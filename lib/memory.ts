@@ -1,4 +1,4 @@
-import type { ScannedField } from './types';
+import type { ScannedField, Settings } from './types';
 
 // Keep qualifiers, units and language names (C++, C#, .NET) distinct.
 export function questionKey(label: string): string {
@@ -32,9 +32,16 @@ export function applicationPage(url: string, title: string) {
 }
 
 export function reusable(field: ScannedField) {
-  const info = [field.label, field.name, field.idAttr, field.autocomplete, field.placeholder, field.context]
+  const info = [field.label, field.name, field.idAttr, field.autocomplete, field.placeholder]
     .join(' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ');
   return canRemember(field) &&
-    !/token|secret|password|passcode|verification|captcha|one time|security|payment|card number|account number|bank|credit card|cc number|cc csc|consent|signature|certify|agree|\breferr|government|passport|aadhaar|pan card|birth|gender|ethnic|disab|veteran|race|religion|sponsor|visa|authori[sz]|salary|compensation|ctc|why (this|our)|why .*company|\b(otp|pin|ssn|cvv|id number|api key|tax id)\b/i.test(info) &&
-    !/^(name|yes|no|select one|please select|enter text|response|comments?|message|title|company)$/i.test(field.label.trim());
+    !/token|secret|password|passcode|verification code|captcha|one time code|security code|payment|card number|account number|bank|credit card|cc number|cc csc|consent|signature|certify|agree|\breferr|passport|aadhaar|pan card|\b(otp|pin(?! code)|ssn|cvv|id number|api key|tax id)\b/i.test(info) &&
+    !/^(yes|no|select one|please select|enter text|response|comments?|message)$/i.test(field.label.trim());
+}
+
+export function categoryEnabled(field:ScannedField, settings:Settings) {
+  if (field.personal && !settings.allowPersonal) return false;
+  if (!settings.fillSalary && /salary|compensation|ctc|expected pay/i.test(field.label)) return false;
+  if (!settings.fillWorkEligibility && /sponsor|visa|authori[sz]|notice period|relocate/i.test(field.label)) return false;
+  return true;
 }

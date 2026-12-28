@@ -205,7 +205,7 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
         <ShieldCheck className="notice-icon" size={15} aria-hidden="true" />
         <div>
           Your profile is saved locally. AI generation shares only the previewed data with your chosen provider.
-          JobFill never fills passwords, payment details, government IDs or demographic questions.
+          JobFill never fills passwords, payment details, government IDs or one-time codes.
         </div>
       </div>
 

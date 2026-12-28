@@ -101,6 +101,7 @@ export interface Settings {
   fillSalary: boolean;
   fillCustomAnswers: boolean;
   rememberCorrections: boolean;
+  allowPersonal: boolean;
   autoLearn: boolean;
   autoRescan: boolean;
 }
@@ -111,6 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fillSalary: true,
   fillCustomAnswers: true,
   rememberCorrections: true,
+  allowPersonal: false,
   autoLearn: true,
   autoRescan: true,
 };
@@ -147,6 +149,7 @@ export interface ScannedField {
   required: boolean;
   options: ScanOption[];
   currentValue: string;
+  personal?: boolean;
   sensitive: boolean;
   /** Set when the field is intentionally not autofilled (file, custom widget, etc.). */
   manualReason?: string;
@@ -210,7 +213,7 @@ export interface PageChangedMessage {
 
 export type AutofillMessage =
   | { type: 'JOBFILL_PING' }
-  | { type: 'JOBFILL_SCAN' }
+  | { type: 'JOBFILL_SCAN'; allowPersonal?:boolean }
   | { type: 'JOBFILL_READ'; automatic?: boolean; fieldId: string; label: string; url: string }
   | { type: 'JOBFILL_FILL'; items: FillInstruction[] }
   | { type: 'JOBFILL_UNDO' }

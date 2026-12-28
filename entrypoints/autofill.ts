@@ -36,13 +36,14 @@ export default defineUnlistedScript(() => {
 
   const session = createFillSession();
   let currentScan: ScanState | null = null;
+  let allowPersonal = false;
   let hasScanned = false;
   let lastControlCount = -1;
   let controlsTouched = false;
   let mutationTimer: ReturnType<typeof setTimeout> | null = null;
 
   const scan = (): ScanState => {
-    currentScan = scanDocument(document);
+    currentScan = scanDocument(document, allowPersonal);
     hasScanned = true;
     lastControlCount = countControls(document);
     controlsTouched = false;
@@ -119,10 +120,11 @@ export default defineUnlistedScript(() => {
     void (async () => {
       switch (message.type) {
         case 'JOBFILL_PING': {
-          sendResponse({ ok: true, version: '0.4.0' });
+          sendResponse({ ok: true, version: '0.4.1' });
           return;
         }
         case 'JOBFILL_SCAN': {
+          allowPersonal = message.allowPersonal === true;
           const state = scan();
           const response: ScanResponse = {
             ok: true,
@@ -136,7 +138,7 @@ export default defineUnlistedScript(() => {
         }
         case 'JOBFILL_READ': {
           // Read only on a panel request. Revalidate identity after dynamic form changes.
-          const fresh = scanDocument(document);
+          const fresh = scanDocument(document, allowPersonal);
           const field = fresh.fieldById.get(message.fieldId);
           const before = currentScan?.elements.get(message.fieldId);
           const after = fresh.elements.get(message.fieldId);
@@ -157,7 +159,7 @@ export default defineUnlistedScript(() => {
         case 'JOBFILL_FILL': {
           const state = currentScan ?? scan();
           if (message.items.some(item=>item.verify)) {
-            const fresh = scanDocument(document);
+            const fresh = scanDocument(document, allowPersonal);
             for (const item of message.items) {
               if (!item.verify) continue;
               const field = fresh.fieldById.get(item.fieldId);

@@ -11,7 +11,7 @@ export type Provider = keyof typeof providers;
 export interface Question { id: string; question: string; choices: string[] }
 
 export function questionFor(id: string, field: ScannedField): Question | null {
-  if (field.manualReason || field.sensitive || field.currentValue ||
+  if (field.personal || field.manualReason || field.sensitive || field.currentValue ||
       !['text','textarea','radio','select'].includes(field.kind) ||
       /password|hidden|file/.test(field.inputType) ||
       /salary|compensation|ctc|sponsor|visa|authori[sz]|eligib|relocat|notice period|start date|consent|certify|agree|signature|preference|employment type|remote|postal|phone|address|e-?mail|password|token|otp|api key|security code/i.test(field.label)) return null;

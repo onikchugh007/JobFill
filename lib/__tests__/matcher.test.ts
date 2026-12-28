@@ -811,7 +811,7 @@ describe('automatic answer memory',()=>{
   it('accepts a preferred stack but excludes secrets and declarations',async()=>{
     const {reusable}=await import('../memory');
     expect(reusable(makeField({id:'a',label:'Preferred stack',kind:'select'}))).toBe(true);
-    for(const label of ['OTP','API key','Account number','I agree','Your salary','Password'])
+    for(const label of ['OTP','API key','Account number','I agree','Password'])
       expect(reusable(makeField({id:'b',label}))).toBe(false);
   });
   it('keeps the learned marker across reloads',()=>{

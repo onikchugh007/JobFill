@@ -61,6 +61,11 @@ const AUTOFILL_TOGGLES: ToggleSetting[] = [
 
 const BEHAVIOR_TOGGLES: ToggleSetting[] = [
   {
+    key: 'allowPersonal',
+    title: 'Personal questions',
+    description: 'Learn and reuse your own answers for birth date, gender and demographic questions. Saved locally, included in backups and excluded from AI drafts.',
+  },
+  {
     key: 'autoLearn',
     title: 'Learn and fill automatically',
     description: 'On recognized applications, learn completed edits and reuse them on the next form while Fill is open. Manage answers in Profile.',
@@ -318,7 +323,6 @@ export function SettingsPanel({
               <li>Passwords, one-time codes and login fields</li>
               <li>Social Security, national ID, passport or driver&apos;s licence numbers</li>
               <li>Credit card, bank account and payment details</li>
-              <li>Date of birth, gender, race, ethnicity, veteran or disability status, and other demographic questions</li>
               <li>File uploads (resume, cover letter) and custom dropdowns — these are flagged for you to complete by hand</li>
             </ul>
           </div>
@@ -336,7 +340,7 @@ export function SettingsPanel({
         <div className="privacy-row">
           <CircleCheck size={15} aria-hidden="true" />
           <div>
-            <div className="setting-title">JobFill 0.4.0</div>
+            <div className="setting-title">JobFill 0.4.1</div>
             <div className="setting-desc">Works on any website; nothing is hardcoded to a particular job board.</div>
           </div>
         </div>

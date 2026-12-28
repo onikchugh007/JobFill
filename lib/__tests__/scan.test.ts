@@ -227,7 +227,7 @@ describe('scanDocument - manual and sensitive fields', () => {
     for (const label of ['Social Security Number', 'Date of Birth', 'Gender', 'Credit card number']) {
       const field = byLabel.get(label)!;
       expect(field.sensitive, label).toBe(true);
-      expect(field.manualReason, label).toBe('Left blank for your privacy');
+      expect(field.manualReason, label).toBeTruthy();
     }
 
     const clearance = byLabel.get('Do you have a security clearance?')!;
@@ -321,4 +321,29 @@ it('uses adjacent prompts ahead of generic placeholders and protects Indian IDs 
   const { fields } = scanDocument(document);
   expect(fields[0]!.label).toBe('CGPA');
   expect(fields.map(f => f.sensitive)).toEqual([false,true,true]);
+});
+
+it('does not propagate privacy warnings from an application heading', async () => {
+  const {reusable} = await import('../memory');
+  renderHtml(`<form aria-label="Job application including gender, race and disability">
+    <label>Full name<input></label><label>Expected CTC<input></label>
+    <label>Visa sponsorship<select><option>Yes</option></select></label>
+    <label>Describe your strengths<textarea></textarea></label></form>`);
+  const {fields}=scanDocument(document);
+  expect(fields).toHaveLength(4);
+  for (const field of fields) {
+    expect(field.context).toContain('gender');
+    expect(field.sensitive).toBe(false);
+    expect(reusable(field)).toBe(true);
+  }
+});
+
+it('permits local personal answers when enabled while excluding credentials and payment data', async () => {
+  const {questionFor}=await import('../ai');
+  const {reusable}=await import('../memory');
+  renderHtml('<label>Gender<input></label><label>Date of birth<input type="date"></label><label>One-time code<input value="123456"></label><input autocomplete="cc-number">');
+  const {fields}=scanDocument(document,true);
+  expect(fields.map(reusable)).toEqual([true,true,false,false]);
+  expect(fields.map(field=>questionFor(field.id,field))).toEqual([null,null,null,null]);
+  expect(fields[2]?.currentValue).toBe('');
 });

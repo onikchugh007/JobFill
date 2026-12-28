@@ -95,12 +95,12 @@ export async function sendToFrame<T>(tabId: number, frameId: number, message: Au
   return (await browser.tabs.sendMessage(tabId, message, { frameId })) as T;
 }
 
-export async function collectScan(tabId: number, allFrames: boolean): Promise<{ frameIds: number[]; responses: Array<{ frameId: number; response: ScanResponse }> }> {
+export async function collectScan(tabId: number, allFrames: boolean, allowPersonal = false): Promise<{ frameIds: number[]; responses: Array<{ frameId: number; response: ScanResponse }> }> {
   const frameIds = await injectAutofill(tabId, allFrames);
   const responses: Array<{ frameId: number; response: ScanResponse }> = [];
   for (const frameId of frameIds) {
     try {
-      const response = await sendToFrame<ScanResponse>(tabId, frameId, { type: 'JOBFILL_SCAN' });
+      const response = await sendToFrame<ScanResponse>(tabId, frameId, { type: 'JOBFILL_SCAN', allowPersonal });
       if (response?.ok) responses.push({ frameId, response });
     } catch {
       // Some frames (sandboxed, detached or restricted) do not respond. Skip them.
