@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { createFillSession, fillFields, sessionSummary, undoAll } from '@/lib/dom/fill';
 import { canRemember, reusable } from '@/lib/memory';
-import { scanDocument, type ScanState } from '@/lib/dom/scan';
+import { selectedChoices, scanDocument, type ScanState } from '@/lib/dom/scan';
 import type {
   AutofillMessage,
   ContentStateResponse,
@@ -68,6 +68,7 @@ export default defineUnlistedScript(() => {
   function edited(event: Event) {
     const target = event.target;
     if (!event.isTrusted || !currentScan || !(target instanceof HTMLElement)) return;
+    if (target.closest('[role=combobox],[aria-haspopup=listbox]')) return;
     clearTimeout(timers.get(target));
     if (event.type === 'input') {
       if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) ||
@@ -80,6 +81,41 @@ export default defineUnlistedScript(() => {
   }
   document.addEventListener('input',edited,true);
   document.addEventListener('change',edited,true);
+
+  // React dropdowns can mount the menu outside the question and destroy it
+  // before click. Resolve the owning control first, then read its committed label.
+  const choices = new Map<number,Element>();
+  let choiceId = 0;
+  const pendingChoices = new WeakMap<Element,ReturnType<typeof setTimeout>>();
+  function choiceEvent(event:Event) {
+    if (!event.isTrusted || !currentScan || !(event.target instanceof Element)) return;
+    const target = event.target;
+    const radio = target.closest('[role=radio],input[type=radio],select');
+    const option = target.closest('[role=option],[class*="-option"]');
+    let owner:Element|null = radio;
+    if (option) {
+      const menu = option.closest('[role=listbox]');
+      const expanded = Array.from(document.querySelectorAll('[role=combobox][aria-expanded=true],[aria-haspopup=listbox][aria-expanded=true]'));
+      owner = expanded.find(control=>menu?.id && [control.getAttribute('aria-controls'),control.getAttribute('aria-owns')].includes(menu.id))
+        || (expanded.length===1 ? expanded[0]! : null);
+    }
+    if (event instanceof KeyboardEvent) {
+      if (!['Enter',' ','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Tab'].includes(event.key)) return;
+      owner = owner || target.closest('[role=combobox],[aria-haspopup=listbox]');
+    }
+    if (!owner) return;
+    const id = ++choiceId;
+    const control = owner;
+    clearTimeout(pendingChoices.get(control));
+    pendingChoices.set(control,setTimeout(()=>{
+      pendingChoices.delete(control);
+      if (!control.isConnected) return;
+      choices.set(id,control);
+      setTimeout(()=>choices.delete(id),2000);
+      browser.runtime.sendMessage({type:'JOBFILL_CHOICE',edit:id,url:location.href}).catch(()=>undefined);
+    },140));
+  }
+  for (const event of ['pointerdown','click','keydown','change']) document.addEventListener(event,choiceEvent,true);
 
   const notifyPageChanged = (): void => {
     if (!hasScanned) return;
@@ -136,7 +172,7 @@ export default defineUnlistedScript(() => {
     void (async () => {
       switch (message.type) {
         case 'JOBFILL_PING': {
-          sendResponse({ ok: true, version: '0.4.2' });
+          sendResponse({ ok: true, version: '0.4.3' });
           return;
         }
         case 'JOBFILL_SCAN': {
@@ -150,6 +186,15 @@ export default defineUnlistedScript(() => {
             fields: state.fields,
           };
           sendResponse(response);
+          return;
+        }
+        case 'JOBFILL_CHOICES': {
+          const control = message.edit === undefined ? undefined : choices.get(message.edit);
+          if (message.url !== location.href || (message.edit !== undefined && !control)) {
+            sendResponse([]);
+            return;
+          }
+          sendResponse(selectedChoices(document,allowPersonal,control).filter(reusable));
           return;
         }
         case 'JOBFILL_READ': {

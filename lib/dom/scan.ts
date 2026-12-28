@@ -594,3 +594,73 @@ export function scanDocument(doc: Document = document, allowPersonal = false): S
 export function buildNormalizedPrimary(field: ScannedField): string {
   return normalizeText([field.label, field.placeholder].filter(Boolean).join(' '));
 }
+
+// Read displayed choices independently of the native fill engine. Custom
+// widgets can expose a selected label without supporting native setters.
+const COMBO = '[role="combobox"],[aria-haspopup="listbox"]';
+const VALUE = '[class*="singleValue"],[class*="single-value"],[class*="selected-value"],[data-selected-value]';
+const GROUP = '[role="radiogroup"],[role="group"],fieldset';
+
+function choiceQuestion(control: HTMLElement) {
+  const doc = control.ownerDocument;
+  const label = getTextFromIds(doc, control.getAttribute('aria-labelledby')) ||
+    getNativeLabelText(control) || cleanLabelText(control.getAttribute('aria-label') || '');
+  if (label && !/^select( an option)?$/i.test(label)) return label;
+  let node: Element | null = control;
+  for (let depth=0; node && depth<5; depth++, node=node.parentElement) {
+    const prompt = node.previousElementSibling;
+    if (prompt && !prompt.querySelector('input,textarea,select,[role=radio],[role=combobox]') &&
+        !prompt.matches('input,textarea,select,[role=radio],[role=combobox]')) {
+      const text = textOf(prompt);
+      if (text && text.length<=260 && (prompt.matches('label,legend,[role=heading],h3,h4,[class*="label" i]') ||
+          /[?*]/.test(prompt.textContent || ''))) return text;
+    }
+    if (node.matches('form,body')) break;
+  }
+  return '';
+}
+
+export function selectedChoices(doc:Document, allowPersonal=false, edited?:Element):ScannedField[] {
+  const results: ScannedField[]=[];
+  function add(control:HTMLElement, label:string, answer:string, kind:'select'|'radio') {
+    const value=cleanLabelText(answer);
+    if (!label || !value || /^(select( one| an option)?|choose|please select)[.…]*$/i.test(value)) return;
+    const field=makeBaseField({id:'choice',kind,inputType:kind,label,currentValue:value,
+      name:control.getAttribute('name') || '',idAttr:control.id,autocomplete:safeAutocomplete(control)});
+    classify(field,allowPersonal);
+    if (!field.sensitive) results.push(field);
+  }
+  for (const el of doc.querySelectorAll<HTMLElement>('select,input[type=radio]:checked,[role=radio][aria-checked=true]')) {
+    if (edited && el!==edited && !el.contains(edited)) continue;
+    if (isDisabled(el) || isHiddenByAncestor(el)) continue;
+    if (el instanceof HTMLSelectElement) {
+      if (el.value && !el.multiple && isVisibleField(el)) add(el,buildFieldLabel(el,doc,''),el.selectedOptions[0]?.text || '','select');
+      continue;
+    }
+    const group=el.closest<HTMLElement>(GROUP);
+    if (el instanceof HTMLInputElement) {
+      if (!isVisibleChoiceInput(el)) continue;
+      const radios=Array.from(doc.querySelectorAll<HTMLInputElement>('input[type=radio]')).filter(r=>
+        el.name ? r.name===el.name && r.form===el.form : group ? group.contains(r) : r===el);
+      const question=(group && (textOf(group.querySelector('legend')) || choiceQuestion(group))) ||
+        findRadioGroupLabel(radios,doc) || humanizeName(el.name);
+      add(el,question,radioOptionText(el,doc),'radio');
+    } else if (group && isVisibleField(el)) {
+      add(el,textOf(group.querySelector('legend')) || choiceQuestion(group),
+        getTextFromIds(doc,el.getAttribute('aria-labelledby')) || el.getAttribute('aria-label') || textOf(el),'radio');
+    }
+  }
+  for (const el of doc.querySelectorAll<HTMLElement>(COMBO)) {
+    if (el.matches('select,[type=password],[type=hidden]') || isDisabled(el) || isHiddenByAncestor(el) ||
+        el.parentElement?.closest(COMBO) || el.getAttribute('aria-expanded')==='true') continue;
+    if (edited && el!==edited && !el.contains(edited)) continue;
+    const wrapper = el.closest<HTMLElement>('[class*="control" i]') || el.parentElement;
+    const display=el.querySelector(VALUE) ||
+      (wrapper?.querySelectorAll(COMBO).length===1 ? wrapper.querySelector(VALUE) : null);
+    if (!isVisibleField(el) && !(display && isVisibleField(display))) continue;
+    const value=el.getAttribute('aria-valuetext') || textOf(display) ||
+      (el instanceof HTMLInputElement ? (el.readOnly ? el.value : '') : labelTextWithoutControls(el));
+    add(el,choiceQuestion(el),value,'select');
+  }
+  return results;
+}

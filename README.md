@@ -2,7 +2,7 @@
 
 A Chrome side panel for job applications. Fill from a local profile, learn recurring answers as you type and draft open-ended responses with an optional AI provider. You submit the application yourself.
 
-**[Download JobFill 0.4.2 for Chrome](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.2-chrome.zip)** · [Installation](#installation) · [Automatic learning](#automatic-learning) · [AI autofill](#ai-autofill) · [Development](#development)
+**[Download JobFill 0.4.3 for Chrome](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.3-chrome.zip)** · [Installation](#installation) · [Automatic learning](#automatic-learning) · [AI autofill](#ai-autofill) · [Development](#development)
 
 <table>
 <tr>
@@ -18,11 +18,11 @@ Chrome asks for **a folder**, not a file. The right folder has `manifest.json`, 
 
 ### Option 1 — Download the extension ZIP
 
-1. [Download JobFill-0.4.2-chrome.zip](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.2-chrome.zip).
-2. In Windows File Explorer, open **Downloads**, right-click the ZIP and choose **Extract All**. Choose a permanent folder such as `Documents\JobFill-0.4.2-chrome`.
+1. [Download JobFill-0.4.3-chrome.zip](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.3-chrome.zip).
+2. In Windows File Explorer, open **Downloads**, right-click the ZIP and choose **Extract All**. Choose a permanent folder such as `Documents\JobFill-0.4.3-chrome`.
 3. Open Chrome and type `chrome://extensions/` in the address bar. Turn on **Developer mode** at the top right.
-4. Click **Load unpacked**. Select the extracted **JobFill-0.4.2-chrome** folder and click **Select Folder**. Chrome's folder picker can hide all files. Check the contents in File Explorer if unsure.
-5. Open the puzzle icon in Chrome, pin JobFill and click it on your job application. Enter details in **Profile** and keep **Fill** open while applying.
+4. Click **Load unpacked**. Select the extracted **JobFill-0.4.3-chrome** folder and click **Select Folder**. Chrome's folder picker can hide all files. Check the contents in File Explorer if unsure.
+5. Open the puzzle icon in Chrome, pin JobFill and click it on your job application. Enter details in **Profile** and keep **Fill** or **Profile** open while applying.
 
 ### Option 2 — If you clicked GitHub Code → Download ZIP
 
@@ -48,8 +48,14 @@ JobFill reads the field after a typing pause or a committed change. Further edit
 
 - **Settings → Learn and fill automatically** disables automatic capture and reuse. Turn this off before entering confidential or employer-specific responses. The extension cannot identify every sensitive prompt. Sites can read any value inserted into their forms before submission.
 - **Settings → Custom answers** also controls matching of saved answers. The profile holds up to 250 entries, each up to 4,000 characters. Manual **Remember answer** remains available for supported fields.
-- Automatic learning is limited to the main frame of the active application while **Fill** is open. It excludes checkboxes, files, custom widgets and certain legal, financial and personal questions. Some multi-step forms require **Scan page**. Use normal review for unrecognized pages and embedded forms.
+- Automatic learning is limited to the main frame of the active application while **Fill** or **Profile** is open. Open Fill to reuse answers. It excludes checkboxes, files, unsupported widgets and certain legal, financial and personal questions. Some multi-step forms require **Scan page**. Use normal review for unrecognized pages and embedded forms.
 - **Profile matches** and manually saved answers are shown for review. Pick the correct source, untick unwanted fields and click **Fill selected**. Site corrections take priority. Review the website before submitting.
+
+### Dropdowns and radio buttons
+
+JobFill can learn visible selections from native controls and supported accessible dropdowns and radio groups. Some custom controls expose a readable selection but require manual interaction to fill. A saved choice is shown beside matching manual dropdowns when available.
+
+Already chose your answers? Open **Fill → Review choices already on this page**, check the labels and values, and choose **Add to Custom answers** for each selection you want to keep. This reads visible choices in the main frame. If a widget has no accessible label or selected value, add the question manually in Profile.
 
 ## AI autofill
 
@@ -82,7 +88,7 @@ npm run build
 npm run zip
 ```
 
-Load `.output/chrome-mv3` unpacked for development. The packaged build appears in `.output/jobfill-0.4.2-chrome.zip`.
+Load `.output/chrome-mv3` unpacked for development. The packaged build appears in `.output/jobfill-0.4.3-chrome.zip`.
 
 | Location | Responsibility |
 | --- | --- |
@@ -93,7 +99,7 @@ Load `.output/chrome-mv3` unpacked for development. The packaged build appears i
 | lib/ai.ts | Provider requests, model lists and draft validation |
 | lib/storage.ts and lib/profile.ts | Storage, import, normalization and backup |
 
-The 0.4.2 suite includes 104 tests. Provider requests are mocked. For a browser smoke test, answer a text field and native dropdown on one sample application, then visit a second form with the same questions. Confirm automatic reuse, Undo, sensitive-field exclusions and model switching.
+The 0.4.3 suite includes 107 tests. Provider requests are mocked. For a browser smoke test, answer a text field and native dropdown on one sample application, then visit a second form with the same questions. Confirm automatic reuse, Undo, sensitive-field exclusions and model switching.
 
 ## License
 

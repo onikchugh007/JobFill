@@ -214,6 +214,7 @@ export interface PageChangedMessage {
 export type AutofillMessage =
   | { type: 'JOBFILL_PING' }
   | { type: 'JOBFILL_SCAN'; allowPersonal?:boolean }
+  | { type: 'JOBFILL_CHOICES'; url:string; edit?:number }
   | { type: 'JOBFILL_READ'; automatic?: boolean; fieldId: string; label: string; url: string }
   | { type: 'JOBFILL_FILL'; items: FillInstruction[] }
   | { type: 'JOBFILL_UNDO' }

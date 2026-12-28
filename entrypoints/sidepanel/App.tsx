@@ -339,6 +339,7 @@ export function App(): ReactNode {
             onProfileChange={updateProfile}
             key={fillSessionKey}
             active={tab === 'fill'}
+            profileOpen={tab === 'profile'}
             profile={data.profile}
             settings={data.settings}
             siteRules={data.siteRules}

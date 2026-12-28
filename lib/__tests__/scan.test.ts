@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest';
-import { scanDocument } from '../dom/scan';
+import { scanDocument, selectedChoices } from '../dom/scan';
 import { installLayoutStubs, renderHtml } from './dom-helpers';
 
 beforeAll(() => {
@@ -346,4 +346,33 @@ it('permits local personal answers when enabled while excluding credentials and 
   expect(fields.map(reusable)).toEqual([true,true,false,false]);
   expect(fields.map(field=>questionFor(field.id,field))).toEqual([null,null,null,null]);
   expect(fields[2]?.currentValue).toBe('');
+});
+
+describe('visible application choices',()=>{
+  it('reads the selected labels for an application with dependent questions',()=>{
+    renderHtml(`<div id="source">How did you hear about us? *</div>
+      <div role="combobox" aria-labelledby="source" aria-expanded="false"><button>Clear</button>Social Media</div>
+      <div role="radiogroup" aria-label="Social Media">
+        <span role="radio" aria-checked="false">Discord</span>
+        <span role="radio" aria-checked="true">Example Network</span>
+      </div>
+      <label>Have you worked for Example Corp? *</label>
+      <div class="select-control"><span class="singleValue">No</span><input role="combobox" aria-expanded="false"></div>`);
+    expect(selectedChoices(document).map(f=>[f.label,f.currentValue])).toEqual([
+      ['Social Media','Example Network'],['How did you hear about us?','Social Media'],
+      ['Have you worked for Example Corp?','No'],
+    ]);
+  });
+  it('does not capture search text, placeholders, or protected answers',()=>{
+    renderHtml(`<input role="combobox" aria-label="Location" value="search">
+      <div role="combobox" aria-label="City">Select one</div>
+      <div role="combobox" aria-label="Password">hidden</div>
+      <div role="combobox" aria-label="Gender">Prefer not to say</div>`);
+    expect(selectedChoices(document)).toEqual([]);
+    expect(selectedChoices(document,true).map(f=>f.label)).toEqual(['Gender']);
+  });
+  it('limits automatic learning to the edited choice',()=>{
+    renderHtml('<label>Source<select><option value="1">Website</option></select></label><label>Country<select id="country"><option value="in">India</option></select></label>');
+    expect(selectedChoices(document,false,document.getElementById('country')!).map(f=>f.currentValue)).toEqual(['India']);
+  });
 });

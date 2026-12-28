@@ -68,7 +68,7 @@ const BEHAVIOR_TOGGLES: ToggleSetting[] = [
   {
     key: 'autoLearn',
     title: 'Learn and fill automatically',
-    description: 'On recognized applications, learn completed edits and reuse them on the next form while Fill is open. Manage answers in Profile.',
+    description: 'On recognized applications, learn answers while Fill or Profile is open. Open Fill to reuse saved answers.',
   },
   {
     key: 'rememberCorrections',
@@ -340,7 +340,7 @@ export function SettingsPanel({
         <div className="privacy-row">
           <CircleCheck size={15} aria-hidden="true" />
           <div>
-            <div className="setting-title">JobFill 0.4.2</div>
+            <div className="setting-title">JobFill 0.4.3</div>
             <div className="setting-desc">Works on any website; nothing is hardcoded to a particular job board.</div>
           </div>
         </div>

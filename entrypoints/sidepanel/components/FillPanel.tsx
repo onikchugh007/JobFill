@@ -56,6 +56,7 @@ import type { ToastTone } from './ui';
 
 interface FillPanelProps {
   active: boolean;
+  profileOpen: boolean;
   profile: Profile;
   settings: Settings;
   siteRules: SiteRules;
@@ -380,6 +381,7 @@ function TargetSelect({
 
 export function FillPanel({
   active,
+  profileOpen,
   profile,
   settings,
   siteRules,
@@ -399,12 +401,14 @@ export function FillPanel({
   const [filter, setFilter] = useState<Filter>('all');
 
   const activeRef = useRef(active);
+  const learningRef = useRef(active || profileOpen);
   const contextRef = useRef<PageContext | null>(null);
   const itemsRef = useRef<ReviewItem[]>([]);
   const profileRef = useRef(profile);
   const settingsRef = useRef(settings);
   const rulesRef = useRef(siteRules);
   const overridesRef = useRef<Map<string, ItemOverride>>(new Map());
+  const [recover,setRecover] = useState<ScannedField[]>([]);
   const [lastLearned, setLastLearned] = useState('');
   const [manualApplication, setManualApplication] = useState(false);
   const handled = useRef(new Set<string>());
@@ -453,6 +457,7 @@ export function FillPanel({
       overridesRef.current = new Map();
       setManualApplication(false);
       setLastLearned('');
+      setRecover([]);
       handled.current.clear();
       editVersions.current.clear();
       lastScanRef.current = [];
@@ -581,17 +586,19 @@ export function FillPanel({
   // for a new tab or URL. Coming back to an already-scanned page keeps the review.
   useEffect(() => {
     activeRef.current = active;
-    if (!active) return;
+    learningRef.current = active || profileOpen;
+    if (!learningRef.current) return;
     let cancelled = false;
     void (async () => {
       const { ctx } = await syncContext();
       if (cancelled || !ctx || !ctx.supported || hasAttemptedScanRef.current) return;
+      if (!active && (!settings.autoLearn || !applicationPage(ctx.url,ctx.title))) return;
       await performScan(ctx, true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [active, syncContext, performScan, settings.allowPersonal]);
+  }, [active, profileOpen, syncContext, performScan, settings.allowPersonal, settings.autoLearn]);
 
   // React to switching tabs or navigating while the panel stays open.
   useEffect(() => {
@@ -600,10 +607,10 @@ export function FillPanel({
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
-        if (!activeRef.current) return;
+        if (!learningRef.current) return;
         void (async () => {
           const { ctx, changed } = await syncContext();
-          if (changed && ctx?.supported) await performScan(ctx, true);
+          if (changed && ctx?.supported && (activeRef.current || (settingsRef.current.autoLearn && applicationPage(ctx.url,ctx.title)))) await performScan(ctx, true);
         })();
       }, 160);
     };
@@ -632,13 +639,54 @@ export function FillPanel({
     };
   }, [syncContext, performScan]);
 
+  const remember = useCallback((field:ScannedField, answer:string) => {
+      if (!answer.trim() || answer.length>4000 || !reusable(field) || !categoryEnabled(field,settingsRef.current)) return;
+      const question=field.label;
+      const key=questionKey(question);
+      if (itemsRef.current.some(row=>questionKey(row.field.label)===key && row.target?.type==='skip')) return;
+      handled.current.add(key);
+      const current = profileRef.current;
+      const old = current.customAnswers.find(a=>a.exact && questionKey(a.question)===key);
+      if (old?.answer===answer && old.learned) return;
+      if (!old && current.customAnswers.length>=250) {
+        showToast('Answer memory full. Delete an answer in Profile.', 'info');
+        return;
+      }
+      const entry = {id:old?.id ?? generateCustomAnswerId(), question, answer, exact:true, learned:true};
+      const next = {...current,customAnswers:old ? current.customAnswers.map(a=>a.id===old.id?entry:a)
+        : [entry,...current.customAnswers]};
+      profileRef.current = next;
+      onProfileChange(next);
+      setLastLearned(question);
+      if (learningRef.current && !activeRef.current) showToast('Added to Custom answers · '+truncate(question,45),'success');
+  },[onProfileChange,showToast]);
+
+  async function recoverChoices() {
+    const ctx=contextRef.current;
+    if (!ctx) return;
+    const fields=await sendToFrame<ScannedField[]>(ctx.tabId,0,{type:'JOBFILL_CHOICES',url:ctx.url}).catch(()=>[]);
+    if (contextRef.current?.tabId!==ctx.tabId || contextRef.current.url!==ctx.url) return;
+    const valid=(fields || []).filter(f=>reusable(f) && categoryEnabled(f,settingsRef.current));
+    setRecover(valid);
+    if (!valid.length) showToast('No readable selections. Re-select an option or refresh the application after updating JobFill.', 'info');
+  }
+
   useEffect(() => {
     async function learn(message: unknown, sender: {tab?:{id?:number};frameId?:number}) {
       const ctx = contextRef.current;
-      const msg = message as {type?:string; id?:string; url?:string};
-      if (!ctx || !activeRef.current || !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
-          msg?.type !== 'JOBFILL_EDIT' || sender.tab?.id !== ctx.tabId || sender.frameId !== 0 ||
+      const msg = message as {type?:string; id?:string; url?:string; edit?:number};
+      if (!ctx || !learningRef.current || !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
+          (msg?.type !== 'JOBFILL_EDIT' && msg?.type !== 'JOBFILL_CHOICE') || sender.tab?.id !== ctx.tabId || sender.frameId !== 0 ||
           msg.url !== ctx.url || (!manualApplication && !applicationPage(ctx.url,ctx.title))) return;
+      if (msg.type==='JOBFILL_CHOICE' && typeof msg.edit==='number') {
+        const fields=await sendToFrame<ScannedField[]>(ctx.tabId,0,{type:'JOBFILL_CHOICES',url:ctx.url,edit:msg.edit}).catch(()=>[]);
+        if (!learningRef.current || !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
+            contextRef.current?.tabId!==ctx.tabId || contextRef.current.url!==ctx.url || fields?.length!==1) return;
+        const field=fields[0]!;
+        if (itemsRef.current.filter(i=>i.frameId===0 && questionKey(i.field.label)===questionKey(field.label)).length>1) return;
+        remember(field,field.currentValue);
+        return;
+      }
       const item = itemsRef.current.find(i=>i.frameId===0 && i.field.id===msg.id);
       if (!item || !reusable(item.field) || !categoryEnabled(item.field,settingsRef.current) || item.target?.type==='skip') return;
       const question = item.field.label;
@@ -654,24 +702,12 @@ export function FillPanel({
       if (!response?.ok || !answer || answer.length>4000 || editVersions.current.get(key)!==version ||
           !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
           contextRef.current?.url!==ctx.url || contextRef.current.tabId!==ctx.tabId) return;
-      const current = profileRef.current;
-      const old = current.customAnswers.find(a=>a.exact && questionKey(a.question)===key);
-      if (old?.answer===answer && old.learned) return;
-      if (!old && current.customAnswers.length>=250) {
-        showToast('Answer memory full. Delete an answer in Profile.', 'info');
-        return;
-      }
-      const entry = {id:old?.id ?? generateCustomAnswerId(), question, answer, exact:true, learned:true};
-      const next = {...current,customAnswers:old ? current.customAnswers.map(a=>a.id===old.id?entry:a)
-        : [entry,...current.customAnswers]};
-      profileRef.current = next;
-      onProfileChange(next);
-      setLastLearned(question);
+      remember(item.field,answer);
     }
     const listener = (msg:unknown, sender:Parameters<typeof learn>[1]) => { void learn(msg,sender); };
     browser.runtime.onMessage.addListener(listener);
     return ()=>browser.runtime.onMessage.removeListener(listener);
-  },[onProfileChange,showToast,manualApplication]);
+  },[remember,manualApplication]);
 
   // Multi-step forms: rescan when the content script reports new or removed controls.
   useEffect(() => {
@@ -679,7 +715,7 @@ export function FillPanel({
       if (!message || typeof message !== 'object') return;
       const msg = message as Partial<PageChangedMessage>;
       if (msg.type !== 'JOBFILL_PAGE_CHANGED') return;
-      if (!activeRef.current) return;
+      if (!learningRef.current) return;
       const ctx = contextRef.current;
       const senderTabId = sender?.tab?.id;
       if (!ctx || senderTabId === undefined || senderTabId !== ctx.tabId) return;
@@ -688,7 +724,7 @@ export function FillPanel({
       autoRescanTimerRef.current = setTimeout(() => {
         autoRescanTimerRef.current = null;
         const current = contextRef.current;
-        if (!current || !current.supported || !activeRef.current) return;
+        if (!current || !current.supported || !learningRef.current) return;
         if (!settingsRef.current.autoRescan || fillingRef.current) {
           setPageChanged(true);
           return;
@@ -888,7 +924,7 @@ export function FillPanel({
       handled.current.add(key);
     }
     if (Object.keys(drafts).length) void fillNow(drafts);
-  },[scanInfo,fillNow,manualApplication]);
+  },[scanInfo,fillNow,manualApplication,active]);
 
   const undoNow = useCallback(async (): Promise<void> => {
     const ctx = contextRef.current;
@@ -1021,6 +1057,17 @@ export function FillPanel({
         </button>}
       {lastLearned && profile.customAnswers.some(a=>a.learned && a.question===lastLearned) &&
         <div className="learn-status" role="status">✓ Added to Profile → Custom answers · {truncate(lastLearned,60)}</div>}
+      {supported && context && settings.fillCustomAnswers && (manualApplication || applicationPage(context.url,context.title)) &&
+        <div className="choice-recovery">
+          <button className="memory-link" type="button" onClick={recoverChoices}>Review choices already on this page</button>
+          {recover.map((field,index)=><div key={index} className="card">
+            <strong>{field.label}</strong><p>{field.currentValue}</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{
+              remember(field,field.currentValue);setRecover(recover.filter(f=>f!==field));
+            }}>Add to Custom answers</button>
+          </div>)}
+          {!!recover.length && <button className="memory-link" onClick={()=>setRecover([])}>Close review</button>}
+        </div>}
       {supported && context && <AiPanel key={context.tabId + pageUrl} profile={profile}
         busy={busy || scanning} rows={items.filter(item=>!item.target && !item.overridden && !item.status)}
         apply={drafts=>void fillNow(drafts)} />}
@@ -1270,6 +1317,9 @@ export function FillPanel({
                       </div>
                     ) : (
                       <div className="field-row-body">
+                        {item.field.inputType==='combobox' && settings.fillCustomAnswers && !item.field.sensitive &&
+                          profile.customAnswers.filter(a=>a.learned && questionKey(a.question)===questionKey(item.field.label)).slice(0,1)
+                            .map(a=><div className="value-chip" key={a.id}>Saved choice · {a.answer}</div>)}
                         <div className="manual-note">
                           <Lock size={13} aria-hidden="true" />
                           <span>{item.field.manualReason || 'Complete this field by hand.'}</span>
