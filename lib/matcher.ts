@@ -1,3 +1,4 @@
+import { canRemember, questionKey } from './memory';
 import { AUTOCOMPLETE_ALIASES, FIELD_DEFS, FIELD_BY_KEY, OPTION_HINTS, type FieldDef } from './catalog';
 import { getTargetValue, resolveFieldValue } from './profile';
 import { normalizeText } from './text';
@@ -167,6 +168,13 @@ function scoreCustomAnswers(field: ScannedField, profile: Profile, ctx: ScoreCon
   profile.customAnswers.forEach((answer, index) => {
     const raw = answer.answer.trim();
     if (!raw) return;
+    if (answer.exact) {
+      if (canRemember(field) && questionKey(answer.question) === questionKey(field.label)) {
+        candidates.push({ target: { type: 'custom', id: answer.id }, score: 300,
+          confidence: 'high', source: 'custom', order: index });
+      }
+      return;
+    }
     const phrases = answer.question
       .split(/[,;\n]+/)
       .map((part) => normalizeText(part))
@@ -228,7 +236,7 @@ export function matchFields(
 
     const ruleKey = ruleKeyForField(field);
     const rule = hostRules[ruleKey];
-    if (rule) {
+    if (rule && (rule.type !== 'custom' || settings.fillCustomAnswers)) {
       if (rule.type === 'skip') {
         matches.push({
           fieldId: field.id,

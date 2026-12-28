@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   collectScan,
+  sendToFrame,
   fillFrame,
   getActiveTab,
   hasAllSitesPermission,
@@ -26,7 +27,10 @@ import {
   undoFrame,
 } from '@/lib/chrome';
 import { isAutofillableField, matchFields, ruleKeyForField } from '@/lib/matcher';
-import { getHostKey, getTargetValue, targetLabel } from '@/lib/profile';
+import { AiPanel } from './AiPanel';
+import { AnswerEditor } from './AnswerEditor';
+import { canRemember, applicationPage, questionKey, reusable } from '@/lib/memory';
+import { generateCustomAnswerId, getHostKey, getTargetValue, targetLabel } from '@/lib/profile';
 import { truncate } from '@/lib/text';
 import type {
   FieldMatch,
@@ -55,6 +59,7 @@ interface FillPanelProps {
   profile: Profile;
   settings: Settings;
   siteRules: SiteRules;
+  onProfileChange: (next: Profile) => void;
   onRulesChange: (next: SiteRules) => void;
   showToast: (message: string, tone?: ToastTone) => void;
 }
@@ -291,7 +296,7 @@ function ValuePreview({ item, profile }: { item: ReviewItem; profile: Profile })
     return (
       <div className="value-chip empty">
         <CircleQuestionMark size={13} className="value-icon" aria-hidden="true" />
-        <span>No saved field matches this label. Pick the right field above, or leave it for later.</span>
+        <span>No match yet. Choose a saved field or leave blank.</span>
       </div>
     );
   }
@@ -378,6 +383,7 @@ export function FillPanel({
   profile,
   settings,
   siteRules,
+  onProfileChange,
   onRulesChange,
   showToast,
 }: FillPanelProps): ReactNode {
@@ -399,6 +405,8 @@ export function FillPanel({
   const settingsRef = useRef(settings);
   const rulesRef = useRef(siteRules);
   const overridesRef = useRef<Map<string, ItemOverride>>(new Map());
+  const handled = useRef(new Set<string>());
+  const editVersions = useRef(new Map<string,number>());
   const scanIdRef = useRef(0);
   const scanPhaseRef = useRef<ScanPhase>('idle');
   const lastScanRef = useRef<Array<{ frameId: number; response: ScanResponse }>>([]);
@@ -440,6 +448,8 @@ export function FillPanel({
     const resetPageState = (): void => {
       scanIdRef.current += 1;
       overridesRef.current = new Map();
+      handled.current.clear();
+      editVersions.current.clear();
       lastScanRef.current = [];
       commitItems([]);
       hasAttemptedScanRef.current = false;
@@ -614,6 +624,47 @@ export function FillPanel({
     };
   }, [syncContext, performScan]);
 
+  useEffect(() => {
+    async function learn(message: unknown, sender: {tab?:{id?:number};frameId?:number}) {
+      const ctx = contextRef.current;
+      const msg = message as {type?:string; id?:string; url?:string};
+      if (!ctx || !activeRef.current || !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
+          msg?.type !== 'JOBFILL_EDIT' || sender.tab?.id !== ctx.tabId || sender.frameId !== 0 ||
+          msg.url !== ctx.url || !applicationPage(ctx.url,ctx.title)) return;
+      const item = itemsRef.current.find(i=>i.frameId===0 && i.field.id===msg.id);
+      if (!item || !reusable(item.field) || item.source==='rule' || item.target?.type==='skip') return;
+      const question = item.field.label;
+      const key = questionKey(question);
+      if (itemsRef.current.filter(i=>i.frameId===0 && questionKey(i.field.label)===key).length !== 1) return;
+      const version = (editVersions.current.get(key) ?? 0)+1;
+      editVersions.current.set(key,version);
+      handled.current.add(key);
+      const response = await sendToFrame<{ok:boolean;value:string}>(ctx.tabId,0,{
+        type:'JOBFILL_READ', automatic:true, fieldId:item.field.id, label:question, url:ctx.url,
+      }).catch(()=>null);
+      const answer = response?.value?.trim();
+      if (!response?.ok || !answer || answer.length>4000 || editVersions.current.get(key)!==version ||
+          !activeRef.current || !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
+          contextRef.current?.url!==ctx.url || contextRef.current.tabId!==ctx.tabId) return;
+      const current = profileRef.current;
+      const old = current.customAnswers.find(a=>a.exact && questionKey(a.question)===key);
+      if (old?.answer===answer) return;
+      if (!old && current.customAnswers.length>=250) {
+        showToast('Answer memory full. Delete an answer in Profile.', 'info');
+        return;
+      }
+      const entry = {id:old?.id ?? generateCustomAnswerId(), question, answer, exact:true, learned:true};
+      const next = {...current,customAnswers:old ? current.customAnswers.map(a=>a.id===old.id?entry:a)
+        : [...current.customAnswers,entry]};
+      profileRef.current = next;
+      onProfileChange(next);
+      showToast('Learned “'+truncate(question,45)+'” · Manage in Profile','info');
+    }
+    const listener = (msg:unknown, sender:Parameters<typeof learn>[1]) => { void learn(msg,sender); };
+    browser.runtime.onMessage.addListener(listener);
+    return ()=>browser.runtime.onMessage.removeListener(listener);
+  },[onProfileChange,showToast]);
+
   // Multi-step forms: rescan when the content script reports new or removed controls.
   useEffect(() => {
     const listener = (message: unknown, sender: { tab?: { id?: number } }): void => {
@@ -729,24 +780,24 @@ export function FillPanel({
     [commitItems],
   );
 
-  const fillNow = useCallback(async (): Promise<void> => {
+  const fillNow = useCallback(async (drafts?: Record<string,string>): Promise<void> => {
     if (fillingRef.current) return;
     const ctx = contextRef.current;
     if (!ctx) return;
     const planned = itemsRef.current.filter(
-      (item) => item.include && isAutofillableField(item.field) && item.target !== null && item.target.type !== 'skip',
+      (item) => drafts ? !!drafts[item.key] && isAutofillableField(item.field) : item.include && isAutofillableField(item.field) && item.target !== null && item.target.type !== 'skip',
     );
     const frames = new Map<number, FillInstruction[]>();
     let missing = 0;
     for (const item of planned) {
-      const target = item.target;
-      const resolved = target && target.type !== 'skip' ? getTargetValue(profileRef.current, target) : null;
+      const target: Target | null = drafts ? {type:'custom', id:'panel-draft'} : item.target;
+      const resolved = drafts ? {raw:drafts[item.key]!} : target && target.type !== 'skip' ? getTargetValue(profileRef.current, target) : null;
       if (!target || !resolved) {
         missing += 1;
         continue;
       }
       const list = frames.get(item.frameId) ?? [];
-      list.push({ fieldId: item.field.id, target, value: resolved.raw });
+      list.push({ fieldId: item.field.id, target, value: resolved.raw, ...(drafts ? {verify: {url:item.frameUrl, label:item.field.label}} : {}) });
       frames.set(item.frameId, list);
     }
     if (frames.size === 0) {
@@ -810,6 +861,26 @@ export function FillPanel({
       );
     }
   }, [commitItems, showToast]);
+
+  useEffect(() => {
+    const ctx = contextRef.current;
+    if (!scanInfo || !ctx || !activeRef.current || !settingsRef.current.autoLearn ||
+        !settingsRef.current.fillCustomAnswers || !applicationPage(ctx.url,ctx.title)) return;
+    const drafts: Record<string,string> = {};
+    const rows = itemsRef.current.filter(i=>i.frameId===0);
+    for (const item of rows) {
+      const key = questionKey(item.field.label);
+      const target = item.target;
+      if (!key || handled.current.has(key) || !reusable(item.field) || item.field.currentValue ||
+          item.overridden || !item.include || item.source!=='custom' || target?.type!=='custom' ||
+          rows.filter(i=>questionKey(i.field.label)===key).length!==1) continue;
+      const saved = profileRef.current.customAnswers.find(a=>a.id===target.id && a.exact && a.learned);
+      if (!saved || questionKey(saved.question)!==key) continue;
+      drafts[item.key]=saved.answer;
+      handled.current.add(key);
+    }
+    if (Object.keys(drafts).length) void fillNow(drafts);
+  },[scanInfo,fillNow]);
 
   const undoNow = useCallback(async (): Promise<void> => {
     const ctx = contextRef.current;
@@ -932,6 +1003,12 @@ export function FillPanel({
           </button>
         </div>
       </div>
+
+      {supported && context && settings.autoLearn && settings.fillCustomAnswers && applicationPage(context.url,context.title) &&
+        <small className="learn-status">● Auto learning on · Reuses answers on future forms · Manage in Settings</small>}
+      {supported && context && <AiPanel key={context.tabId + pageUrl} profile={profile}
+        busy={busy || scanning} rows={items.filter(item=>!item.target && !item.overridden && !item.status)}
+        apply={drafts=>void fillNow(drafts)} />}
 
       {!context ? (
         <div className="notice notice-info">
@@ -1061,6 +1138,7 @@ export function FillPanel({
 
       {supported && !scanning && items.length > 0 ? (
         <>
+          <div className="match-card">
           <div className="summary-bar">
             <div className="summary-text">
               <span className="summary-count">{stats.total}</span>{' '}
@@ -1071,6 +1149,9 @@ export function FillPanel({
             <span className="summary-sub">{stats.selected} marked to fill</span>
           </div>
 
+          <progress aria-label="Selected fields" value={stats.selected} max={stats.total} />
+          <div className="match-caption">{stats.review} to review · {stats.manual} manual · {profile.customAnswers.filter(a => a.exact).length} remembered</div>
+          </div>
           <div className="filters" role="tablist" aria-label="Filter fields">
             {filterChips.map((chip) => (
               <button
@@ -1155,6 +1236,22 @@ export function FillPanel({
                           onChange={(encoded) => changeTarget(item.key, encoded)}
                         />
                         <ValuePreview item={item} profile={profile} />
+                        {settings.fillCustomAnswers && context && canRemember(item.field) &&
+                          item.source !== 'rule' && item.target?.type !== 'skip' && (
+                          <AnswerEditor key={item.field.label} field={item.field} profile={profile}
+                            tabId={context.tabId} frameId={item.frameId} url={item.frameUrl} disabled={busy}
+                            onSave={(answer, id) => {
+                              const customAnswers = id
+                                ? profile.customAnswers.map(a => a.id === id ? { ...a, answer } : a)
+                                : [...profile.customAnswers, {
+                                    id: generateCustomAnswerId(), question: item.field.label, answer, exact: true,
+                                  }];
+                              overridesRef.current.delete(`${item.frameId}|${ruleKeyForField(item.field)}`);
+                              onProfileChange({ ...profile, customAnswers });
+                              showToast('Answer added to Profile · Custom answers', 'info');
+                            }}
+                          />
+                        )}
                       </div>
                     ) : (
                       <div className="field-row-body">

@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { createFillSession, fillFields, sessionSummary, undoAll } from '@/lib/dom/fill';
+import { canRemember, reusable } from '@/lib/memory';
 import { scanDocument, type ScanState } from '@/lib/dom/scan';
 import type {
   AutofillMessage,
@@ -47,6 +48,21 @@ export default defineUnlistedScript(() => {
     controlsTouched = false;
     return currentScan;
   };
+
+  // Send an identifier only, never keystrokes or form values. The active panel
+  // requests a fresh read after checking the application, frame and settings.
+  document.addEventListener('change', event => {
+    if (!event.isTrusted || !currentScan || !(event.target instanceof HTMLElement)) return;
+    for (const [id, control] of currentScan.elements) {
+      const matches = Array.isArray(control) ? control.some(el=>el === event.target) : control === event.target;
+      if (!matches) continue;
+      const field = currentScan.fieldById.get(id);
+      if (field && reusable(field) && !event.target.matches(':invalid')) {
+        browser.runtime.sendMessage({type:'JOBFILL_EDIT', id, url:location.href}).catch(()=>undefined);
+      }
+      break;
+    }
+  }, true);
 
   const notifyPageChanged = (): void => {
     if (!hasScanned) return;
@@ -103,7 +119,7 @@ export default defineUnlistedScript(() => {
     void (async () => {
       switch (message.type) {
         case 'JOBFILL_PING': {
-          sendResponse({ ok: true, version: '0.1.0' });
+          sendResponse({ ok: true, version: '0.4.0' });
           return;
         }
         case 'JOBFILL_SCAN': {
@@ -118,8 +134,44 @@ export default defineUnlistedScript(() => {
           sendResponse(response);
           return;
         }
+        case 'JOBFILL_READ': {
+          // Read only on a panel request. Revalidate identity after dynamic form changes.
+          const fresh = scanDocument(document);
+          const field = fresh.fieldById.get(message.fieldId);
+          const before = currentScan?.elements.get(message.fieldId);
+          const after = fresh.elements.get(message.fieldId);
+          const sameControl = Array.isArray(before) && Array.isArray(after)
+            ? before.length === after.length && before.every((el, i) => el === after[i])
+            : before === after;
+          if (location.href !== message.url || !field || field.label !== message.label ||
+              !canRemember(field) || (message.automatic && !reusable(field)) || !sameControl) {
+            sendResponse({ ok: false });
+            return;
+          }
+          const value = field.kind === 'select'
+            ? field.options.find(option => option.checked && option.value)?.text
+            : field.currentValue;
+          sendResponse({ ok: true, value: value ?? '' });
+          return;
+        }
         case 'JOBFILL_FILL': {
           const state = currentScan ?? scan();
+          if (message.items.some(item=>item.verify)) {
+            const fresh = scanDocument(document);
+            for (const item of message.items) {
+              if (!item.verify) continue;
+              const field = fresh.fieldById.get(item.fieldId);
+              const before = state.elements.get(item.fieldId);
+              const after = fresh.elements.get(item.fieldId);
+              const same = Array.isArray(before) && Array.isArray(after)
+                ? before.length === after.length && before.every((el,i)=>el===after[i])
+                : before === after;
+              if (!same || !field || field.currentValue || field.sensitive || field.manualReason ||
+                  field.label !== item.verify.label || item.verify.url !== location.href) {
+                throw new Error('Form changed. Scan again.');
+              }
+            }
+          }
           const response: FillResponse = await fillFields(session, state, message.items);
           sendResponse(response);
           return;

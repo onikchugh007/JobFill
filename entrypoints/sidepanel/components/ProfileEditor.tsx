@@ -139,7 +139,7 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
   };
 
   const addAnswer = (): void => {
-    if (profile.customAnswers.length >= 40) return;
+    if (profile.customAnswers.length >= 250) return;
     openCustom();
     onChange({
       ...profile,
@@ -204,7 +204,7 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
       <div className="notice notice-info">
         <ShieldCheck className="notice-icon" size={15} aria-hidden="true" />
         <div>
-          Everything you type here is saved in this browser only. Blank optional fields are simply skipped, and
+          Your profile is saved locally. AI generation shares only the previewed data with your chosen provider.
           JobFill never fills passwords, payment details, government IDs or demographic questions.
         </div>
       </div>
@@ -312,7 +312,7 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
             {profile.customAnswers.length === 0 ? (
               <div className="empty-inline">
                 <CircleAlert size={15} aria-hidden="true" />
-                <span>No custom answers yet. You can add up to 40.</span>
+                <span>No custom answers yet. You can add up to 250.</span>
               </div>
             ) : null}
 
@@ -332,7 +332,7 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
                 </div>
                 <div className="field">
                   <label className="form-label" htmlFor={`custom-q-${answer.id}`}>
-                    <span>Question keywords</span>
+                    <span>{answer.exact ? 'Remembered question · exact match' : 'Question keywords'}</span>
                   </label>
                   <input
                     id={`custom-q-${answer.id}`}
@@ -363,7 +363,7 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
               type="button"
               className="btn btn-secondary btn-block"
               onClick={addAnswer}
-              disabled={profile.customAnswers.length >= 40}
+              disabled={profile.customAnswers.length >= 250}
             >
               <Plus size={14} /> Add custom answer
             </button>

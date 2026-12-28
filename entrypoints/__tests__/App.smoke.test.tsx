@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => {
         options?: { frameId?: number },
       ): Promise<unknown> => {
         switch (message.type) {
+          case 'JOBFILL_READ': return { ok: true, value: '30 days' };
           case 'JOBFILL_SCAN':
             calls.scan += 1;
             return {
@@ -223,6 +224,25 @@ describe('side panel smoke test', () => {
     expect(Array.from(container.querySelectorAll('button')).some((el) => (el.textContent ?? '').trim() === 'Undo')).toBe(
       false,
     );
+  });
+
+  it('remembers a live answer and fills it on a later scan', async () => {
+    mocks.store.set('jobfill.profile.v1', { ...createEmptyProfile(), firstName: 'Alex' });
+    mocks.state.scanFields = [field({ id: 'one', label: 'Internship duration?' })];
+    await act(async () => { root.render(<App />); });
+    await settle(60);
+    await act(async () => { findButton('Remember answer').click(); });
+    expect(container.querySelector<HTMLTextAreaElement>('.memory-editor textarea')?.value).toBe('30 days');
+    await act(async () => { findButton('Save answer').click(); });
+    await settle();
+    expect(mocks.store.get('jobfill.profile.v1')).toMatchObject({
+      customAnswers: [{ exact: true, answer: '30 days' }],
+    });
+    mocks.state.scanFields = [field({ id: 'two', label: 'Internship duration *' })];
+    await act(async () => { findButton('Scan page').click(); });
+    await settle();
+    await act(async () => { findButton('Fill 1 selected').click(); });
+    expect(mocks.calls.fills[0]?.items[0]).toMatchObject({ fieldId: 'two', value: '30 days' });
   });
 
   it('uses the white light theme by default and switches theme from the header', async () => {

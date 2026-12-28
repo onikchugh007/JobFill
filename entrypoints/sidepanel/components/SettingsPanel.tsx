@@ -61,6 +61,11 @@ const AUTOFILL_TOGGLES: ToggleSetting[] = [
 
 const BEHAVIOR_TOGGLES: ToggleSetting[] = [
   {
+    key: 'autoLearn',
+    title: 'Learn and fill automatically',
+    description: 'On recognized applications, learn completed edits and reuse them on the next form while Fill is open. Manage answers in Profile.',
+  },
+  {
     key: 'rememberCorrections',
     title: 'Remember my corrections',
     description: 'When you remap or skip a field on a site, reuse that choice next time you apply there.',
@@ -321,9 +326,9 @@ export function SettingsPanel({
         <div className="privacy-row">
           <HardDrive size={15} aria-hidden="true" />
           <div>
-            <div className="setting-title">Stays on this device</div>
+            <div className="setting-title">Local storage & optional AI</div>
             <div className="setting-desc">
-              No account, no server, no analytics. Your profile lives in Chrome&apos;s local extension storage until
+              AI generation shares the previewed details with your chosen provider. Your profile lives in Chrome&apos;s local extension storage until
               you erase it. JobFill never clicks Submit — you review every value on the page and submit yourself.
             </div>
           </div>
@@ -331,7 +336,7 @@ export function SettingsPanel({
         <div className="privacy-row">
           <CircleCheck size={15} aria-hidden="true" />
           <div>
-            <div className="setting-title">JobFill 0.1.0</div>
+            <div className="setting-title">JobFill 0.4.0</div>
             <div className="setting-desc">Works on any website; nothing is hardcoded to a particular job board.</div>
           </div>
         </div>

@@ -315,3 +315,10 @@ describe('scanDocument - document order', () => {
     expect(labels).toEqual(['First name', 'R', 'Last name', 'Email']);
   });
 });
+
+it('uses adjacent prompts ahead of generic placeholders and protects Indian IDs and OTPs', () => {
+  renderHtml('<label>CGPA</label><div><input placeholder="Enter here"></div><label>Aadhaar number<input></label><label>OTP<input></label>');
+  const { fields } = scanDocument(document);
+  expect(fields[0]!.label).toBe('CGPA');
+  expect(fields.map(f => f.sensitive)).toEqual([false,true,true]);
+});

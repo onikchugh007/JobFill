@@ -223,14 +223,14 @@ export function normalizeProfile(raw: unknown): Profile {
 
   const answers = Array.isArray(source.customAnswers) ? source.customAnswers : [];
   profile.customAnswers = answers
-    .slice(0, 40)
+    .slice(0, 250)
     .map((entry): CustomAnswer | null => {
       if (!entry || typeof entry !== 'object') return null;
       const item = entry as Record<string, unknown>;
       const question = asString(item.question, 400);
       const answer = asString(item.answer, 4000);
       if (!question && !answer) return null;
-      return { id: asString(item.id, 80) || createId(), question, answer };
+      return { id: asString(item.id, 80) || createId(), question, answer, ...(item.learned === true ? { learned:true } : {}), ...(item.exact === true ? { exact: true } : {}) };
     })
     .filter((entry): entry is CustomAnswer => entry !== null);
 

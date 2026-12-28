@@ -268,6 +268,7 @@ export const FIELD_DEFS: FieldDef[] = [
     autocomplete: ['postal-code'],
     patterns: [
       P(150, /\bzip\s*\/?\s*postal\s*code\b/),
+      P(145, /\bpin\s*code\b/),
       P(140, /\bzip\s*code\b|\bzipcode\b|\bpostal\s*code\b|\bpost\s*code\b/),
       P(125, /\bpostcode\b/),
       P(115, /\bpin\s*code\b/),
@@ -488,7 +489,7 @@ export const FIELD_DEFS: FieldDef[] = [
     valueKind: 'salary',
     accepts: TEXTISH,
     patterns: [
-      P(170, /\b(desired|expected|target)\s+(salary|compensation|pay|base)\b/),
+      P(170, /\b(desired|expected|target)\s+(salary|compensation|pay|base|ctc)\b/),
       P(160, /\b(salary|compensation|pay)\s+(expectation|expectations|requirement|requirements|range|target)\b/),
       P(150, /\bexpected\s+(annual|yearly|base)?\s*(salary|compensation|pay)\b/),
       P(145, /\bdesired\s+(annual|yearly|base)?\s*(salary|compensation|pay)\b/),
@@ -651,7 +652,7 @@ export const FIELD_DEFS: FieldDef[] = [
     patterns: [
       P(175, /\bcumulative\s+gpa\b/),
       P(165, /\bgrade\s+point\s+average\b/),
-      P(150, /\bgpa\b/),
+      P(150, /\bc?gpa\b/),
       P(110, /\bgrade\s+average\b|\bacademic\s+average\b/),
     ],
   },

@@ -689,10 +689,10 @@ describe('profile helpers', () => {
     });
   });
 
-  it('caps custom answers at 40 and generates ids when missing', () => {
-    const many = Array.from({ length: 50 }, (_, index) => ({ question: `q${index}`, answer: `a${index}` }));
+  it('caps custom answers at 250 and generates ids when missing', () => {
+    const many = Array.from({ length: 260 }, (_, index) => ({ question: `q${index}`, answer: `a${index}` }));
     const profile = normalizeProfile({ customAnswers: many });
-    expect(profile.customAnswers).toHaveLength(40);
+    expect(profile.customAnswers).toHaveLength(250);
     expect(profile.customAnswers[0]?.id).toBeTruthy();
     expect(profile.customAnswers[0]?.question).toBe('q0');
     expect(profile.customAnswers[39]?.question).toBe('q39');
@@ -771,5 +771,51 @@ describe('profile helpers', () => {
     expect(getProfileCompletion(partial)).toEqual({ filled: 7, total: 11, percent: 64 });
     expect(getHostKey('WWW.Example.COM')).toBe('example.com');
     expect(getHostKey('jobs.example.com')).toBe('jobs.example.com');
+  });
+});
+
+describe('remembered answers', () => {
+  const profile = normalizeProfile({ customAnswers: [
+    { id: 'a', question: 'Years of experience in C++, including internships?', answer: '2', exact: true },
+  ] });
+  const match = (label: string, settings = DEFAULT_SETTINGS) =>
+    matchFields([makeField({ id: 'other', label })], profile, settings, {}, 'another.example');
+
+  it('survives storage normalization and selects the same question on a new site', () => {
+    expect(match('Please enter your years of experience in C++ including internships *')[0])
+      .toMatchObject({ target: { type: 'custom', id: 'a' }, selectedByDefault: true });
+  });
+  it('recognizes familiar phrasing while retaining the skill', () => {
+    expect(match('How many years of experience in C++, including internships do you have?')[0]?.source).toBe('custom');
+  });
+  it('preserves qualifiers and technology names', () => {
+    expect(match('Years of experience in C++')).toHaveLength(0);
+    expect(match('Years of experience in C#, including internships?')).toHaveLength(0);
+    expect(match('Years of experience in C++, excluding internships?')).toHaveLength(0);
+    expect(match(profile.customAnswers[0]!.question, { ...DEFAULT_SETTINGS, fillCustomAnswers: false })).toHaveLength(0);
+  });
+  it('recognizes campus application fields', () => {
+    const fields = ['CGPA','PIN code','Expected CTC'].map(label => makeField({ label, id: label }));
+    expect(matchFields(fields, { ...createEmptyProfile(), gpa:'8.5', postalCode:'127021', desiredSalary:'500000' },
+      DEFAULT_SETTINGS).map(m => m.target)).toEqual(['gpa','postalCode','desiredSalary'].map(key => ({type:'profile',key})));
+  });
+});
+
+describe('automatic answer memory',()=>{
+  it('recognizes applications and skips unrelated or insecure pages',async()=>{
+    const {applicationPage}=await import('../memory');
+    expect(applicationPage('https://jobs.example.com/apply','')).toBe(true);
+    expect(applicationPage('http://jobs.example.com/apply','')).toBe(false);
+    expect(applicationPage('https://example.com/account','Profile')).toBe(false);
+  });
+  it('accepts a preferred stack but excludes secrets and declarations',async()=>{
+    const {reusable}=await import('../memory');
+    expect(reusable(makeField({id:'a',label:'Preferred stack',kind:'select'}))).toBe(true);
+    for(const label of ['OTP','API key','Account number','I agree','Your salary','Password'])
+      expect(reusable(makeField({id:'b',label}))).toBe(false);
+  });
+  it('keeps the learned marker across reloads',()=>{
+    const profile=normalizeProfile({customAnswers:[{id:'x',exact:true,learned:true,question:'Preferred stack',answer:'Java'}]});
+    expect(profile.customAnswers[0]?.learned).toBe(true);
   });
 });

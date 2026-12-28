@@ -1,4 +1,4 @@
-import { LoaderCircle, Moon, Sun } from 'lucide-react';
+import { MountainSnow, LoaderCircle, Moon, Sun } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { hasAnyProfileData } from '@/lib/profile';
 import {
@@ -216,6 +216,7 @@ export function App(): ReactNode {
   const handleResetAll = useCallback(async (): Promise<void> => {
     try {
       const fresh = await resetAllData();
+      for (const key of Object.keys(localStorage)) if (key.startsWith('jobfill.model.')) localStorage.removeItem(key);
       profileSaveSeqRef.current += 1;
       applyData(fresh);
       setProfileSaveState('idle');
@@ -232,7 +233,7 @@ export function App(): ReactNode {
         {loadError ? (
           <div className="loading-box">
             <div className="brand-mark" aria-hidden="true">
-              J
+              <MountainSnow size={23}/>
             </div>
             <div className="empty-title">JobFill could not open its local storage</div>
             <div className="empty-text">{loadError}</div>
@@ -243,7 +244,7 @@ export function App(): ReactNode {
         ) : (
           <div className="loading-box">
             <div className="brand-mark" aria-hidden="true">
-              J
+              <MountainSnow size={23}/>
             </div>
             <LoaderCircle className="spin" size={18} aria-hidden="true" />
             <span>Opening JobFill…</span>
@@ -259,14 +260,14 @@ export function App(): ReactNode {
         <div className="masthead">
           <div className="brand">
             <div className="brand-mark" aria-hidden="true">
-              J
+              <MountainSnow size={23}/>
             </div>
             <div className="brand-text">
               <div className="brand-name">
                 JobFill<span className="brand-dot">.</span>
               </div>
-              <div className="brand-tag" title="Autofill for job applications — you review every value and submit yourself">
-                Autofill for job applications
+              <div className="brand-tag" title="Application assistant — you review every value and submit yourself">
+                Application assistant
               </div>
             </div>
           </div>
@@ -333,6 +334,7 @@ export function App(): ReactNode {
           hidden={tab !== 'fill'}
         >
           <FillPanel
+            onProfileChange={updateProfile}
             key={fillSessionKey}
             active={tab === 'fill'}
             profile={data.profile}

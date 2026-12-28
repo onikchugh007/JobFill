@@ -16,7 +16,7 @@ const SKIPPED_INPUT_TYPES = new Set([
 ]);
 
 const SENSITIVE_PATTERN =
-  /\b(social\s+security|ssn|social\s+insurance|sin\s+number|credit\s+card|card\s+number|debit\s+card|cvv|cvc|security\s+code|bank\s+account|routing\s+number|iban|swift\s+code|passport|driver'?s?\s+licen[cs]e|national\s+id|tax\s+id|date\s+of\s+birth|dob|birth\s+date|gender|race|ethnicity|hispanic|latino|veteran|disability|disabled|sexual\s+orientation|lgbtq|pronouns|marital\s+status|religion|political\s+affiliation|background\s+check|fingerprint)\b/i;
+  /\b(otp|one[-\s]+time[-\s]+(?:password|code)|verification\s+code|aadha?ar|pan\s+(?:number|card)|password|social\s+security|ssn|social\s+insurance|sin\s+number|credit\s+card|card\s+number|debit\s+card|cvv|cvc|security\s+code|bank\s+account|routing\s+number|iban|swift\s+code|passport|driver'?s?\s+licen[cs]e|national\s+id|tax\s+id|date\s+of\s+birth|dob|birth\s+date|gender|race|ethnicity|hispanic|latino|veteran|disability|disabled|sexual\s+orientation|lgbtq|pronouns|marital\s+status|religion|political\s+affiliation|background\s+check|fingerprint)\b/i;
 
 const HEADING_SELECTOR =
   'h1,h2,h3,h4,h5,h6,legend,[role="heading"],[class*="heading" i],[class*="section-title" i],[class*="sectionTitle" i],[class*="title" i]';
@@ -70,6 +70,17 @@ function getGenericLabel(el: Element, doc: Document, fallbackPlaceholder = ''): 
   const ariaLabel = cleanLabelText(el.getAttribute('aria-label') ?? '');
   if (ariaLabel) return ariaLabel;
 
+  // Many ATS forms render a visual prompt above a nested control without a for attribute.
+  if (!el.matches('input[type=radio],input[type=checkbox]')) {
+    let node: Element | null = el;
+    for (let depth = 0; node && depth < 3; depth++, node = node.parentElement) {
+      const prompt = node.previousElementSibling;
+      if (!prompt?.matches('label:not([for]),[role=heading],[data-question],.question-title,.field-label')) continue;
+      if (prompt.querySelector('input,select,textarea') || node.querySelectorAll('input,select,textarea').length > 1) continue;
+      const text = textOf(prompt);
+      if (text && text.length <= 400) return text;
+    }
+  }
   if (fallbackPlaceholder) return fallbackPlaceholder;
 
   const dataPlaceholder = (el.getAttribute('data-placeholder') ?? '').trim();

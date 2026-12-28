@@ -13,6 +13,8 @@ export type RemotePreference = '' | 'Remote' | 'Hybrid' | 'On-site' | 'Flexible'
 export type SalaryPeriod = '' | 'year' | 'month' | 'hour';
 
 export interface CustomAnswer {
+  exact?: boolean;
+  learned?: boolean;
   id: string;
   /** Comma-separated keywords or a short phrase that identifies the question. */
   question: string;
@@ -99,6 +101,7 @@ export interface Settings {
   fillSalary: boolean;
   fillCustomAnswers: boolean;
   rememberCorrections: boolean;
+  autoLearn: boolean;
   autoRescan: boolean;
 }
 
@@ -108,6 +111,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fillSalary: true,
   fillCustomAnswers: true,
   rememberCorrections: true,
+  autoLearn: true,
   autoRescan: true,
 };
 
@@ -170,6 +174,7 @@ export interface ScanResponse {
 }
 
 export interface FillInstruction {
+  verify?: {url:string; label:string};
   fieldId: string;
   target: Target;
   /** The value that was shown to the user in the review list. */
@@ -206,6 +211,7 @@ export interface PageChangedMessage {
 export type AutofillMessage =
   | { type: 'JOBFILL_PING' }
   | { type: 'JOBFILL_SCAN' }
+  | { type: 'JOBFILL_READ'; automatic?: boolean; fieldId: string; label: string; url: string }
   | { type: 'JOBFILL_FILL'; items: FillInstruction[] }
   | { type: 'JOBFILL_UNDO' }
   | { type: 'JOBFILL_GET_STATE' };
