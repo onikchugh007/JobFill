@@ -1,6 +1,6 @@
 {
   "name": "jobfill",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "license": "MIT",
   "description": "Fill job application forms from your saved profile — review, confirm, and submit manually.",

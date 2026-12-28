@@ -1,5 +1,5 @@
 import { Check, ChevronDown, CircleAlert, Plus, ShieldCheck, Trash, TriangleExclamationPoint } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   PROFILE_EDITOR_SECTIONS,
   generateCustomAnswerId,
@@ -116,6 +116,9 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
     if (profile.customAnswers.length > 0) initial.add('custom');
     return initial;
   });
+  useEffect(() => {
+    if (profile.customAnswers.length) setOpenSections(prev=>new Set(prev).add('custom'));
+  },[profile.customAnswers.length]);
   const completion = getProfileCompletion(profile);
   const validCustomCount = profile.customAnswers.filter(
     (answer) => answer.question.trim() !== '' && answer.answer.trim() !== '',
@@ -289,7 +292,7 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
           </span>
           <span className="section-heading">
             <span className="section-title">Custom answers</span>
-            <span className="section-blurb">Your own answers for unusual questions</span>
+            <span className="section-blurb">Answers learned on forms and added by you</span>
           </span>
           <span className={`section-count ${validCustomCount > 0 ? 'complete' : ''}`}>
             {validCustomCount}

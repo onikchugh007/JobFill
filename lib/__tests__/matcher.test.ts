@@ -819,3 +819,10 @@ describe('automatic answer memory',()=>{
     expect(profile.customAnswers[0]?.learned).toBe(true);
   });
 });
+
+it('recognizes application fields on generic form builders', async()=>{
+  const {applicationFields}=await import('../memory');
+  const fields=['Email','First name'].map(label=>makeField({id:label,label}));
+  expect(applicationFields(fields)).toBe(false);
+  expect(applicationFields([...fields,makeField({id:'cv',label:'Upload resume'})])).toBe(true);
+});

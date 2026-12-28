@@ -45,3 +45,10 @@ export function categoryEnabled(field:ScannedField, settings:Settings) {
   if (!settings.fillWorkEligibility && /sponsor|visa|authori[sz]|notice period|relocate/i.test(field.label)) return false;
   return true;
 }
+
+// Detect hiring forms hosted on general-purpose form builders without relying
+// on an employer's domain. A generic contact form alone is insufficient.
+export function applicationFields(fields: ScannedField[]) {
+  const labels = fields.map(field=>field.label).join(' ');
+  return fields.length >= 2 && /\b(resume|résumé|curriculum vitae|cover letter|expected ctc|notice period|work authorization|years of experience|position applied for|job application)\b/i.test(labels);
+}

@@ -1,5 +1,7 @@
 import { MountainSnow, LoaderCircle, Moon, Sun } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { applicationPage } from '@/lib/memory';
+import { getActiveTab } from '@/lib/chrome';
 import { hasAnyProfileData } from '@/lib/profile';
 import {
   loadAll,
@@ -74,9 +76,9 @@ export function App(): ReactNode {
       themeRef.current = storedTheme;
       applyTheme(storedTheme);
       setTheme(storedTheme);
+      const tab = await getActiveTab().catch(()=>null);
       applyData(all);
-      // Land on the Fill tab for returning users; first-time users start with their profile.
-      setTab(hasAnyProfileData(all.profile) ? 'fill' : 'profile');
+      setTab(hasAnyProfileData(all.profile) || (tab && applicationPage(tab.url,tab.title)) ? 'fill' : 'profile');
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Unknown storage error');
     }

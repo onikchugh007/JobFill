@@ -2,7 +2,7 @@
 
 A Chrome side panel for job applications. Fill from a local profile, learn recurring answers as you type and draft open-ended responses with an optional AI provider. You submit the application yourself.
 
-**[Download JobFill 0.4.1 for Chrome](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.1-chrome.zip)** · [Installation](#installation) · [Automatic learning](#automatic-learning) · [AI autofill](#ai-autofill) · [Development](#development)
+**[Download JobFill 0.4.2 for Chrome](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.2-chrome.zip)** · [Installation](#installation) · [Automatic learning](#automatic-learning) · [AI autofill](#ai-autofill) · [Development](#development)
 
 <table>
 <tr>
@@ -18,10 +18,10 @@ Chrome asks for **a folder**, not a file. The right folder has `manifest.json`, 
 
 ### Option 1 — Download the extension ZIP
 
-1. [Download JobFill-0.4.1-chrome.zip](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.1-chrome.zip).
-2. In Windows File Explorer, open **Downloads**, right-click the ZIP and choose **Extract All**. Choose a permanent folder such as `Documents\JobFill-0.4.1-chrome`.
+1. [Download JobFill-0.4.2-chrome.zip](https://github.com/onikchugh007/JobFill/raw/refs/heads/main/release/JobFill-0.4.2-chrome.zip).
+2. In Windows File Explorer, open **Downloads**, right-click the ZIP and choose **Extract All**. Choose a permanent folder such as `Documents\JobFill-0.4.2-chrome`.
 3. Open Chrome and type `chrome://extensions/` in the address bar. Turn on **Developer mode** at the top right.
-4. Click **Load unpacked**. Select the extracted **JobFill-0.4.1-chrome** folder and click **Select Folder**. Chrome's folder picker can hide all files. Check the contents in File Explorer if unsure.
+4. Click **Load unpacked**. Select the extracted **JobFill-0.4.2-chrome** folder and click **Select Folder**. Chrome's folder picker can hide all files. Check the contents in File Explorer if unsure.
 5. Open the puzzle icon in Chrome, pin JobFill and click it on your job application. Enter details in **Profile** and keep **Fill** open while applying.
 
 ### Option 2 — If you clicked GitHub Code → Download ZIP
@@ -38,13 +38,13 @@ Automatic learning is on by default. In **Settings**, keep **Learn and fill auto
 
 If the panel does not recognize an HTTPS application, click **Enable learning on this application** in Fill. This applies only to the current page. Each completed eligible edit adds or updates an entry in **Profile → Custom answers**. A heading that mentions privacy or demographics no longer blocks unrelated fields.
 
-Look for **Auto learning on** in Fill. JobFill checks for application-related terms in the HTTPS page title, hostname or path. Detection is approximate. Keep the panel open only on pages you trust.
+Look for **Auto learning on** in Fill. JobFill checks for application-related terms in the HTTPS page title, hostname, path or form labels. On recognized application URLs the panel opens on Fill even with an empty profile. Detection is approximate. Keep the panel open only on pages you trust.
 
-1. Answer a supported question, such as “Internship duration”, on the site. Tab out of the field or choose a dropdown option. The panel shows a learning notification.
+1. Answer a supported question, such as “Internship duration”, on the site. Pause for about one second or tab out of the field. Native dropdowns and radio buttons save on selection. Fill shows **Added to Profile → Custom answers** with the question. No save button is needed.
 2. Open another recognized application with the same question. JobFill fills the blank automatically when it scans the form. There is no need to click **Remember answer** or **Fill** for these learned matches.
 3. Edit the value yourself to update it for future applications. **Undo** restores values on the current page. To forget an answer, delete it in **Profile → Custom answers**.
 
-JobFill listens for completed user changes, not individual keystrokes. It remembers the visible text of native choices. Matching ignores capitalization, common prompt wording and some punctuation. It keeps qualifiers such as a programming language or unit. It skips repeated questions, populated fields during automatic reuse, manual controls, sensitive prompts it recognizes and fields with site-specific rules. Typing a new value can replace a previously learned answer.
+JobFill reads the field after a typing pause or a committed change. Further edits update the same entry. It remembers the visible text of native choices. Matching ignores capitalization, common prompt wording and some punctuation. It keeps qualifiers such as a programming language or unit. It skips repeated questions, populated fields during automatic reuse, manual controls, sensitive prompts it recognizes and fields with site-specific rules. Typing a new value can replace a previously learned answer.
 
 - **Settings → Learn and fill automatically** disables automatic capture and reuse. Turn this off before entering confidential or employer-specific responses. The extension cannot identify every sensitive prompt. Sites can read any value inserted into their forms before submission.
 - **Settings → Custom answers** also controls matching of saved answers. The profile holds up to 250 entries, each up to 4,000 characters. Manual **Remember answer** remains available for supported fields.
@@ -82,7 +82,7 @@ npm run build
 npm run zip
 ```
 
-Load `.output/chrome-mv3` unpacked for development. The packaged build appears in `.output/jobfill-0.4.1-chrome.zip`.
+Load `.output/chrome-mv3` unpacked for development. The packaged build appears in `.output/jobfill-0.4.2-chrome.zip`.
 
 | Location | Responsibility |
 | --- | --- |
@@ -93,7 +93,7 @@ Load `.output/chrome-mv3` unpacked for development. The packaged build appears i
 | lib/ai.ts | Provider requests, model lists and draft validation |
 | lib/storage.ts and lib/profile.ts | Storage, import, normalization and backup |
 
-The 0.4.1 suite includes 102 tests. Provider requests are mocked. For a browser smoke test, answer a text field and native dropdown on one sample application, then visit a second form with the same questions. Confirm automatic reuse, Undo, sensitive-field exclusions and model switching.
+The 0.4.2 suite includes 104 tests. Provider requests are mocked. For a browser smoke test, answer a text field and native dropdown on one sample application, then visit a second form with the same questions. Confirm automatic reuse, Undo, sensitive-field exclusions and model switching.
 
 ## License
 

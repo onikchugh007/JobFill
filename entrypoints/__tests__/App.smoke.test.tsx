@@ -154,7 +154,15 @@ afterEach(() => {
 });
 
 describe('side panel smoke test', () => {
-  it('opens on the Profile tab for a first-time user', async () => {
+  it('starts learning on an application even with an empty profile',async()=>{
+    await act(async()=>{root.render(<App />)});
+    await settle(60);
+    expect(findButton('Fill').getAttribute('aria-selected')).toBe('true');
+    expect(mocks.calls.scan).toBe(1);
+  });
+
+  it('opens on the Profile tab away from applications for a first-time user', async () => {
+    const query = vi.spyOn(mocks.browser.tabs,'query').mockResolvedValue([{ id:7,windowId:1,url:'https://example.com',title:'Home' }]);
     await act(async () => {
       root.render(<App />);
     });
@@ -166,6 +174,7 @@ describe('side panel smoke test', () => {
     expect(container.textContent).toContain('Stored only in this browser');
     expect(findButton('Profile').getAttribute('aria-selected')).toBe('true');
     expect(mocks.calls.scan).toBe(0);
+    query.mockRestore();
   });
 
   it('scans the active tab, fills only selected fields, and undoes the changes', async () => {

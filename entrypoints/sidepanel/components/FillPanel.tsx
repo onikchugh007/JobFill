@@ -29,7 +29,7 @@ import {
 import { isAutofillableField, matchFields, ruleKeyForField } from '@/lib/matcher';
 import { AiPanel } from './AiPanel';
 import { AnswerEditor } from './AnswerEditor';
-import { canRemember, categoryEnabled, applicationPage, questionKey, reusable } from '@/lib/memory';
+import { canRemember, categoryEnabled, applicationFields, applicationPage, questionKey, reusable } from '@/lib/memory';
 import { generateCustomAnswerId, getHostKey, getTargetValue, targetLabel } from '@/lib/profile';
 import { truncate } from '@/lib/text';
 import type {
@@ -405,6 +405,7 @@ export function FillPanel({
   const settingsRef = useRef(settings);
   const rulesRef = useRef(siteRules);
   const overridesRef = useRef<Map<string, ItemOverride>>(new Map());
+  const [lastLearned, setLastLearned] = useState('');
   const [manualApplication, setManualApplication] = useState(false);
   const handled = useRef(new Set<string>());
   const editVersions = useRef(new Map<string,number>());
@@ -451,6 +452,7 @@ export function FillPanel({
       scanIdRef.current += 1;
       overridesRef.current = new Map();
       setManualApplication(false);
+      setLastLearned('');
       handled.current.clear();
       editVersions.current.clear();
       lastScanRef.current = [];
@@ -525,6 +527,9 @@ export function FillPanel({
         rulesRef.current,
         overridesRef.current,
       );
+      if (ctx.url.startsWith('https://') && applicationFields(nextItems.filter(i=>i.frameId===0).map(i=>i.field))) {
+        setManualApplication(true);
+      }
       commitItems(nextItems);
       const main = valid.find((entry) => entry.frameId === 0) ?? valid[0];
       setScanInfo({
@@ -647,7 +652,7 @@ export function FillPanel({
       }).catch(()=>null);
       const answer = response?.value?.trim();
       if (!response?.ok || !answer || answer.length>4000 || editVersions.current.get(key)!==version ||
-          !activeRef.current || !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
+          !settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers ||
           contextRef.current?.url!==ctx.url || contextRef.current.tabId!==ctx.tabId) return;
       const current = profileRef.current;
       const old = current.customAnswers.find(a=>a.exact && questionKey(a.question)===key);
@@ -658,10 +663,10 @@ export function FillPanel({
       }
       const entry = {id:old?.id ?? generateCustomAnswerId(), question, answer, exact:true, learned:true};
       const next = {...current,customAnswers:old ? current.customAnswers.map(a=>a.id===old.id?entry:a)
-        : [...current.customAnswers,entry]};
+        : [entry,...current.customAnswers]};
       profileRef.current = next;
       onProfileChange(next);
-      showToast('Learned “'+truncate(question,45)+'” · Manage in Profile','info');
+      setLastLearned(question);
     }
     const listener = (msg:unknown, sender:Parameters<typeof learn>[1]) => { void learn(msg,sender); };
     browser.runtime.onMessage.addListener(listener);
@@ -1014,6 +1019,8 @@ export function FillPanel({
         <button className="btn btn-secondary" onClick={()=>setManualApplication(true)}>
           Enable learning on this application
         </button>}
+      {lastLearned && profile.customAnswers.some(a=>a.learned && a.question===lastLearned) &&
+        <div className="learn-status" role="status">✓ Added to Profile → Custom answers · {truncate(lastLearned,60)}</div>}
       {supported && context && <AiPanel key={context.tabId + pageUrl} profile={profile}
         busy={busy || scanning} rows={items.filter(item=>!item.target && !item.overridden && !item.status)}
         apply={drafts=>void fillNow(drafts)} />}

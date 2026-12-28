@@ -50,20 +50,36 @@ export default defineUnlistedScript(() => {
     return currentScan;
   };
 
-  // Send an identifier only, never keystrokes or form values. The active panel
-  // requests a fresh read after checking the application, frame and settings.
-  document.addEventListener('change', event => {
-    if (!event.isTrusted || !currentScan || !(event.target instanceof HTMLElement)) return;
+  // Debounce a control reference only. Values are read on demand by the active
+  // application panel, after validating the live control against the last scan.
+  const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+  function notifyEdit(target: HTMLElement) {
+    timers.delete(target);
+    if (!currentScan || !target.isConnected || target.matches(':invalid')) return;
     for (const [id, control] of currentScan.elements) {
-      const matches = Array.isArray(control) ? control.some(el=>el === event.target) : control === event.target;
-      if (!matches) continue;
+      if (Array.isArray(control) ? !control.some(el => el === target) : control !== target) continue;
       const field = currentScan.fieldById.get(id);
-      if (field && reusable(field) && !event.target.matches(':invalid')) {
+      if (field && reusable(field)) {
         browser.runtime.sendMessage({type:'JOBFILL_EDIT', id, url:location.href}).catch(()=>undefined);
       }
-      break;
+      return;
     }
-  }, true);
+  }
+  function edited(event: Event) {
+    const target = event.target;
+    if (!event.isTrusted || !currentScan || !(target instanceof HTMLElement)) return;
+    clearTimeout(timers.get(target));
+    if (event.type === 'input') {
+      if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) ||
+          target.matches('[type=password],[type=checkbox],[type=radio],[type=file]') ||
+          (event as InputEvent).isComposing) return;
+      timers.set(target, setTimeout(()=>notifyEdit(target), 900));
+    } else {
+      notifyEdit(target);
+    }
+  }
+  document.addEventListener('input',edited,true);
+  document.addEventListener('change',edited,true);
 
   const notifyPageChanged = (): void => {
     if (!hasScanned) return;
@@ -120,7 +136,7 @@ export default defineUnlistedScript(() => {
     void (async () => {
       switch (message.type) {
         case 'JOBFILL_PING': {
-          sendResponse({ ok: true, version: '0.4.1' });
+          sendResponse({ ok: true, version: '0.4.2' });
           return;
         }
         case 'JOBFILL_SCAN': {
