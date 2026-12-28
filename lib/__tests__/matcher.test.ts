@@ -826,3 +826,13 @@ it('recognizes application fields on generic form builders', async()=>{
   expect(applicationFields(fields)).toBe(false);
   expect(applicationFields([...fields,makeField({id:'cv',label:'Upload resume'})])).toBe(true);
 });
+
+it('imports only new questions and leaves the profile and existing answers intact',async()=>{
+  const {mergeAnswers}=await import('../memory');
+  const profile={...createEmptyProfile(),firstName:'Example',customAnswers:[{question:'Source',answer:'Event',id:'a'}]};
+  const next=mergeAnswers(profile,[{question:'Source?',answer:'Web'},{question:'Preferred shift',answer:'Day'}],()=> 'b');
+  expect(next.firstName).toBe('Example');
+  expect(next.customAnswers.map(a=>a.answer)).toEqual(['Event','Day']);
+  expect(profile.customAnswers).toHaveLength(1);
+  expect(mergeAnswers(next,next.customAnswers,()=> 'c')).toEqual(next);
+});

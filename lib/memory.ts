@@ -52,3 +52,21 @@ export function applicationFields(fields: ScannedField[]) {
   const labels = fields.map(field=>field.label).join(' ');
   return fields.length >= 2 && /\b(resume|résumé|curriculum vitae|cover letter|expected ctc|notice period|work authorization|years of experience|position applied for|job application)\b/i.test(labels);
 }
+
+// Merge user-provided questions without replacing profile data or existing answers.
+export function mergeAnswers(profile:import('./types').Profile, data: unknown, makeId:()=>string) {
+  if (!Array.isArray(data) || data.length>250) throw new Error('Choose an answers-only JSON list of up to 250 entries.');
+  const known = new Set(profile.customAnswers.map(a=>questionKey(a.question)));
+  const customAnswers = [...profile.customAnswers];
+  for (const item of data) {
+    if (typeof item?.question!=='string' || typeof item.answer!=='string') throw new Error('Expected a question and an answer in each entry.');
+    const question = item.question.trim();
+    const answer = item.answer.trim();
+    const key=questionKey(question);
+    if (!key || !answer || answer.length>4000 || known.has(key)) continue;
+    if (customAnswers.length>=250) throw new Error('Not enough free answer slots. Nothing was imported.');
+    customAnswers.push({id:makeId(),question,answer,exact:true,learned:true});
+    known.add(key);
+  }
+  return {...profile,customAnswers};
+}

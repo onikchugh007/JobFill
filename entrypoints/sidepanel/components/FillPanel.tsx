@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { browser } from 'wxt/browser';
 import {
   Check,
@@ -408,6 +409,7 @@ export function FillPanel({
   const settingsRef = useRef(settings);
   const rulesRef = useRef(siteRules);
   const overridesRef = useRef<Map<string, ItemOverride>>(new Map());
+  const [connection,setConnection] = useState('');
   const [recover,setRecover] = useState<ScannedField[]>([]);
   const [lastLearned, setLastLearned] = useState('');
   const [manualApplication, setManualApplication] = useState(false);
@@ -458,6 +460,7 @@ export function FillPanel({
       setManualApplication(false);
       setLastLearned('');
       setRecover([]);
+      setConnection('');
       handled.current.clear();
       editVersions.current.clear();
       lastScanRef.current = [];
@@ -661,15 +664,52 @@ export function FillPanel({
       if (learningRef.current && !activeRef.current) showToast('Added to Custom answers · '+truncate(question,45),'success');
   },[onProfileChange,showToast]);
 
-  async function recoverChoices() {
-    const ctx=contextRef.current;
-    if (!ctx) return;
-    const fields=await sendToFrame<ScannedField[]>(ctx.tabId,0,{type:'JOBFILL_CHOICES',url:ctx.url}).catch(()=>[]);
-    if (contextRef.current?.tabId!==ctx.tabId || contextRef.current.url!==ctx.url) return;
-    const valid=(fields || []).filter(f=>reusable(f) && categoryEnabled(f,settingsRef.current));
-    setRecover(valid);
-    if (!valid.length) showToast('No readable selections. Re-select an option or refresh the application after updating JobFill.', 'info');
-  }
+  // Pull committed edits as a fallback when a page replaces controls or
+  // runtime notifications never reach the panel. Never learn untouched inputs.
+  const readAnswers = useCallback(async (review:boolean) => {
+    const ctx = contextRef.current;
+    if (!ctx?.supported || !learningRef.current || fillingRef.current || scanPhaseRef.current!=='done') return;
+    const scanId = scanIdRef.current;
+    const frames = lastScanRef.current.filter(({frameId,response})=>frameId===0 ||
+      (response.url.startsWith('https://') && (response.host===ctx.host || applicationPage(response.url,response.title) || applicationFields(response.fields))));
+    const replies = await Promise.all(frames.map(({frameId,response})=>
+      sendToFrame<{ok:boolean;fields?:ScannedField[]}>(ctx.tabId,frameId,{
+        type:'JOBFILL_ANSWERS',url:response.url,review,
+      }).catch(()=>null)));
+    if (scanId!==scanIdRef.current || !learningRef.current || contextRef.current?.tabId!==ctx.tabId) return;
+    if (!replies.some(reply=>reply?.ok)) {
+      setConnection('Page connection lost. Click the JobFill toolbar icon on the application, then Scan page.');
+      return;
+    }
+    setConnection('');
+    const fields=replies.flatMap(reply=>reply?.fields || []).filter(field=>
+      reusable(field) && categoryEnabled(field,settingsRef.current) &&
+      !itemsRef.current.some(row=>questionKey(row.field.label)===questionKey(field.label) && row.target?.type==='skip'));
+    if (review) {
+      setRecover(fields);
+      if (!fields.length) showToast('No readable answers found. Check site access or use the answer import in Profile.', 'info');
+      return;
+    }
+    if (!settingsRef.current.autoLearn || !settingsRef.current.fillCustomAnswers) return;
+    for (const field of fields) {
+      const key=questionKey(field.label);
+      if (fields.filter(f=>questionKey(f.label)===key).length!==1 ||
+          itemsRef.current.filter(i=>questionKey(i.field.label)===key).length>1) continue;
+      remember(field,field.currentValue);
+    }
+  },[remember,showToast]);
+
+  useEffect(()=>{
+    if (!(active||profileOpen) || !settings.autoLearn || !settings.fillCustomAnswers ||
+        !context?.supported || scanPhase!=='done' || (!manualApplication && !applicationPage(context.url,context.title))) return;
+    let pending=false;
+    const timer=setInterval(()=>{
+      if (pending) return;
+      pending=true;
+      void readAnswers(false).finally(()=>{pending=false});
+    },1100);
+    return ()=>clearInterval(timer);
+  },[active,profileOpen,settings.autoLearn,settings.fillCustomAnswers,context?.url,context?.title,context?.supported,manualApplication,scanPhase,readAnswers]);
 
   useEffect(() => {
     async function learn(message: unknown, sender: {tab?:{id?:number};frameId?:number}) {
@@ -1003,6 +1043,31 @@ export function FillPanel({
   const displayTitle =
     (scanInfo?.pageTitle || context?.title || '').trim() || pageUrl || 'Current tab';
 
+  const memoryTools = <div className="card" style={{overflowWrap:'anywhere'}}>
+      <strong>Answer memory · {profile.customAnswers.filter(a=>a.answer.trim()).length} answers</strong>
+      <div role="status">{!settings.autoLearn || !settings.fillCustomAnswers
+        ? 'Paused. Enable Custom answers and Learn and fill automatically in Settings.'
+        : !context ? 'Checking the current tab…'
+        : !supported ? 'No access. Click the JobFill toolbar icon on your application tab.'
+        : connection || scanError || (scanPhase!=='done' ? 'Connecting to form…'
+        : !manualApplication && !applicationPage(context.url,context.title)
+        ? 'Paused. Open Fill and enable learning for this application.'
+        : 'Connected to '+displayHost+' · '+stats.total+' fields · '+(scanInfo?.frameCount || 1)+' frame(s)')}</div>
+      {supported && (connection || scanError) && <button className="memory-link" onClick={()=>void scanNow()}>Scan page again</button>}
+      {supported && !context?.allSites && <small>Embedded application? Check site access in Settings.</small>}
+      {supported && context && settings.fillCustomAnswers && (manualApplication || applicationPage(context.url,context.title)) &&
+        <div className="choice-recovery">
+          <button className="memory-link" type="button" onClick={()=>void readAnswers(true)}>Find answers on this page</button>
+          {recover.map((field,index)=><div key={index} className="card">
+            <strong>{field.label}</strong><p>{field.currentValue}</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{
+              remember(field,field.currentValue);setRecover(recover.filter(f=>f!==field));
+            }}>Add to Custom answers</button>
+          </div>)}
+          {!!recover.length && <button className="memory-link" onClick={()=>setRecover([])}>Close review</button>}
+        </div>}
+    </div>;
+
   return (
     <div className="fill-root">
       <div className={`card page-card ${supported ? '' : 'page-card-muted'}`}>
@@ -1057,17 +1122,8 @@ export function FillPanel({
         </button>}
       {lastLearned && profile.customAnswers.some(a=>a.learned && a.question===lastLearned) &&
         <div className="learn-status" role="status">✓ Added to Profile → Custom answers · {truncate(lastLearned,60)}</div>}
-      {supported && context && settings.fillCustomAnswers && (manualApplication || applicationPage(context.url,context.title)) &&
-        <div className="choice-recovery">
-          <button className="memory-link" type="button" onClick={recoverChoices}>Review choices already on this page</button>
-          {recover.map((field,index)=><div key={index} className="card">
-            <strong>{field.label}</strong><p>{field.currentValue}</p>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{
-              remember(field,field.currentValue);setRecover(recover.filter(f=>f!==field));
-            }}>Add to Custom answers</button>
-          </div>)}
-          {!!recover.length && <button className="memory-link" onClick={()=>setRecover([])}>Close review</button>}
-        </div>}
+      {profileOpen && document.getElementById('profile-learning') ?
+        createPortal(memoryTools,document.getElementById('profile-learning')!) : memoryTools}
       {supported && context && <AiPanel key={context.tabId + pageUrl} profile={profile}
         busy={busy || scanning} rows={items.filter(item=>!item.target && !item.overridden && !item.status)}
         apply={drafts=>void fillNow(drafts)} />}

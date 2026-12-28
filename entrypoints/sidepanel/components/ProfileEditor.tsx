@@ -1,5 +1,6 @@
 import { Check, ChevronDown, CircleAlert, Plus, ShieldCheck, Trash, TriangleExclamationPoint } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { mergeAnswers } from '@/lib/memory';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   PROFILE_EDITOR_SECTIONS,
   generateCustomAnswerId,
@@ -119,6 +120,23 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
   useEffect(() => {
     if (profile.customAnswers.length) setOpenSections(prev=>new Set(prev).add('custom'));
   },[profile.customAnswers.length]);
+  const upload = useRef<HTMLInputElement>(null);
+  const latest=useRef(profile);
+  latest.current=profile;
+  const [importStatus,setImportStatus]=useState('');
+  async function importAnswers(file:File) {
+    try {
+      if (file.size>2000000) throw new Error('Choose an answers file smaller than 2 MB.');
+      const data=JSON.parse(await file.text());
+      const current=latest.current;
+      const next=mergeAnswers(current,data,generateCustomAnswerId);
+      const count=next.customAnswers.length-current.customAnswers.length;
+      if (count) { onChange(next); openCustom(); }
+      setImportStatus(count ? 'Added '+count+' answers. Existing entries were kept.' : 'No new questions found.');
+    } catch (error) {
+      setImportStatus(error instanceof SyntaxError ? 'Invalid JSON.' : String(error));
+    }
+  }
   const completion = getProfileCompletion(profile);
   const validCustomCount = profile.customAnswers.filter(
     (answer) => answer.question.trim() !== '' && answer.answer.trim() !== '',
@@ -171,6 +189,16 @@ export function ProfileEditor({ profile, onChange, saveState }: ProfileEditorPro
 
   return (
     <div className="profile-root">
+      <div id="profile-learning" />
+      <div>
+        <input ref={upload} type="file" hidden accept=".json" onChange={e=>{
+          const file=e.target.files?.[0];
+          e.target.value='';
+          if (file) void importAnswers(file);
+        }}/>
+        <button className="memory-link" type="button" onClick={()=>upload.current?.click()}>Import answers only</button>
+        {importStatus && <div role="status">{importStatus}</div>}
+      </div>
       <div className="card completion-card">
         <div className="completion-top">
           <span className="completion-title">Profile completeness</span>

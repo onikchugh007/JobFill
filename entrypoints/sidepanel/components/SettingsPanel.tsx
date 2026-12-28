@@ -340,7 +340,7 @@ export function SettingsPanel({
         <div className="privacy-row">
           <CircleCheck size={15} aria-hidden="true" />
           <div>
-            <div className="setting-title">JobFill 0.4.3</div>
+            <div className="setting-title">JobFill 0.4.4</div>
             <div className="setting-desc">Works on any website; nothing is hardcoded to a particular job board.</div>
           </div>
         </div>

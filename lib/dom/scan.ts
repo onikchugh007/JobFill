@@ -598,7 +598,7 @@ export function buildNormalizedPrimary(field: ScannedField): string {
 // Read displayed choices independently of the native fill engine. Custom
 // widgets can expose a selected label without supporting native setters.
 const COMBO = '[role="combobox"],[aria-haspopup="listbox"]';
-const VALUE = '[class*="singleValue"],[class*="single-value"],[class*="selected-value"],[data-selected-value]';
+const VALUE = '[class*="single_value"],[class*="selectedValue"],[class*="selected_value"],[class*="singleValue"],[class*="single-value"],[class*="selected-value"],[data-selected-value]';
 const GROUP = '[role="radiogroup"],[role="group"],fieldset';
 
 function choiceQuestion(control: HTMLElement) {
@@ -663,4 +663,17 @@ export function selectedChoices(doc:Document, allowPersonal=false, edited?:Eleme
     add(el,choiceQuestion(el),value,'select');
   }
   return results;
+}
+
+
+// Re-read the live form, including controls that have been replaced since the last
+// scan. Prefer displayed choices over option codes and combobox search inputs.
+export function currentAnswers(doc:Document, allowPersonal:boolean) {
+  const state=scanDocument(doc,allowPersonal);
+  const fields=state.fields.filter(field=>{
+    if (!['text','textarea'].includes(field.kind) || !field.currentValue.trim()) return false;
+    const el=state.elements.get(field.id);
+    return el instanceof HTMLElement && !el.closest(COMBO) && !el.matches(':invalid');
+  });
+  return [...fields,...selectedChoices(doc,allowPersonal)].filter(field=>!field.sensitive && !field.manualReason);
 }

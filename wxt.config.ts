@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'JobFill — Job Application Autofill',
     short_name: 'JobFill',
     description: 'Autofill job application forms from your saved profile. Review and confirm every field — you stay in control.',
-    version: '0.4.3',
+    version: '0.4.4',
     minimum_chrome_version: '116',
     permissions: ['storage', 'sidePanel', 'scripting', 'activeTab'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],

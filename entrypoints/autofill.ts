@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { createFillSession, fillFields, sessionSummary, undoAll } from '@/lib/dom/fill';
 import { canRemember, reusable } from '@/lib/memory';
-import { selectedChoices, scanDocument, type ScanState } from '@/lib/dom/scan';
+import { currentAnswers, selectedChoices, scanDocument, type ScanState } from '@/lib/dom/scan';
 import type {
   AutofillMessage,
   ContentStateResponse,
@@ -42,6 +42,33 @@ export default defineUnlistedScript(() => {
   let controlsTouched = false;
   let mutationTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // A panel request can recover a missed event, even when the page replaces
+  // the original control before the asynchronous response arrives.
+  let revision = 0;
+  let delivered = 0;
+  let changedAt = 0;
+  const touched = new Set<string>();
+  let beforeChoices: Map<string,string> | null = null;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  function clearPending() {
+    delivered=revision;
+    touched.clear();
+    beforeChoices=null;
+    clearTimeout(expiry);
+  }
+  function markEdit(target:Element) {
+    clearTimeout(expiry);
+    expiry=setTimeout(clearPending,8000);
+    if (target.closest('select,[role=combobox],[role=option],[role=radio],input[type=radio],[aria-haspopup=listbox],[class*="-option"]')) {
+      beforeChoices ??= new Map(selectedChoices(document,allowPersonal).map(f=>[f.label,f.currentValue]));
+    } else if (target.matches('textarea,input')) {
+      const lookup = (state:ScanState) => state.fields.find(field=>state.elements.get(field.id)===target);
+      const field = (currentScan && lookup(currentScan)) || lookup(scanDocument(document,allowPersonal));
+      if (field && reusable(field)) touched.add(field.label);
+    }
+    revision++;
+    changedAt = Date.now();
+  }
   const scan = (): ScanState => {
     currentScan = scanDocument(document, allowPersonal);
     hasScanned = true;
@@ -68,6 +95,8 @@ export default defineUnlistedScript(() => {
   function edited(event: Event) {
     const target = event.target;
     if (!event.isTrusted || !currentScan || !(target instanceof HTMLElement)) return;
+    if (target.matches('[type=password],[type=hidden],[type=file],[type=checkbox]')) return;
+    markEdit(target);
     if (target.closest('[role=combobox],[aria-haspopup=listbox]')) return;
     clearTimeout(timers.get(target));
     if (event.type === 'input') {
@@ -103,6 +132,7 @@ export default defineUnlistedScript(() => {
       if (!['Enter',' ','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Tab'].includes(event.key)) return;
       owner = owner || target.closest('[role=combobox],[aria-haspopup=listbox]');
     }
+    if (owner || option || target.closest('[role=radio],[role=listbox],[class*="singleValue"]')) markEdit(target);
     if (!owner) return;
     const id = ++choiceId;
     const control = owner;
@@ -172,7 +202,7 @@ export default defineUnlistedScript(() => {
     void (async () => {
       switch (message.type) {
         case 'JOBFILL_PING': {
-          sendResponse({ ok: true, version: '0.4.3' });
+          sendResponse({ ok: true, version: '0.4.4' });
           return;
         }
         case 'JOBFILL_SCAN': {
@@ -186,6 +216,24 @@ export default defineUnlistedScript(() => {
             fields: state.fields,
           };
           sendResponse(response);
+          return;
+        }
+        case 'JOBFILL_ANSWERS': {
+          if (message.url !== location.href || !hasScanned) {
+            sendResponse({ok:false});
+            return;
+          }
+          if (!message.review && (revision===delivered || Date.now()-changedAt<950)) {
+            sendResponse({ok:true});
+            return;
+          }
+          const fields = currentAnswers(document,allowPersonal).filter(reusable);
+          const changed=fields.filter(f=>touched.has(f.label) ||
+            (beforeChoices && (f.kind==='select'||f.kind==='radio') && beforeChoices.get(f.label)!==f.currentValue));
+          if (!message.review) {
+            clearPending();
+          }
+          sendResponse({ok:true,fields:message.review ? fields : changed});
           return;
         }
         case 'JOBFILL_CHOICES': {
@@ -218,6 +266,7 @@ export default defineUnlistedScript(() => {
           return;
         }
         case 'JOBFILL_FILL': {
+          clearPending();
           const state = currentScan ?? scan();
           if (message.items.some(item=>item.verify)) {
             const fresh = scanDocument(document, allowPersonal);
